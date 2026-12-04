@@ -11,3 +11,7 @@ members = ["src/*"]
 # If present, use rotriever.toml in the repo to publish.
 [rotriever]
 publish_to = true
+
+# If present, use pkg.luau in the repo to publish.
+[lpm]
+publish_to = true
