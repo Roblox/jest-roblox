@@ -1,6 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.
 
 ## 3.21.0 (2026-11-09)
 * :sparkles: String requires inside tests resolve through `ScriptService:ResolveModulePath` when the engine supports it, so every path native `require` understands (including `.config` aliases) also works under Jest. Engines without the method keep the existing resolver. ([#17](https://github.com/Roblox/jest-roblox/pull/17))
