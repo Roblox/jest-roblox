@@ -1,7 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
-* :bug: `toHaveLength` uses the length operator for a table without a number `length` property, so a table with holes or non-array keys no longer throws, and a `length` method no longer replaces the length.
+* :bug: `toHaveLength` uses the length operator for a table without a number `length` property, so a table with holes or non-array keys no longer throws, and a `length` method no longer replaces the length. ([#30](https://github.com/Roblox/jest-roblox/pull/30))
 
 ## 3.21.0 (2026-11-09)
 * :sparkles: String requires inside tests resolve through `ScriptService:ResolveModulePath` when the engine supports it, so every path native `require` understands (including `.config` aliases) also works under Jest. Engines without the method keep the existing resolver. ([#17](https://github.com/Roblox/jest-roblox/pull/17))
