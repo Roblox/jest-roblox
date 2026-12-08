@@ -1,6 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :bug: `toHaveLength` uses the length operator for a table without a number `length` property, so a table with holes or non-array keys no longer throws, and a `length` method no longer replaces the length. ([#30](https://github.com/Roblox/jest-roblox/pull/30))
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.

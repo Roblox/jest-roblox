@@ -12,8 +12,8 @@ This package exports the `expect` function used in Jest. You can find its docume
     * `toBeInstanceOf` can be used to check that the received value is an instance (or a derived instance) of the expected value, where the expected value is a prototype class. The matcher will error if either the received or expected value isn't an object.
     * `toBeDefined` is omitted and `toBeUndefined` check for `nil` since there is no `undefined` in Lua.
     * `toBeFalsy` and `toBeTruthy` checks for Lua falsy and truthy values, not JS ones
-    * `toHaveLength` checks using the Lua length operator by default, but instead checks for a `length` property if the object has one
-        * :warning: Length is only well defined for (non-sparse) array-like tables since the Lua `#` operator returns 0 for tables with key-value pairs
+    * `toHaveLength` checks using the Lua length operator by default, but instead checks for a `length` property if the table has one whose value is a number
+        * :warning: Length is only well defined for (non-sparse) array-like tables since the Lua `#` operator returns 0 for tables with key-value pairs, and any border for tables with holes
     * `toHaveLength` does not accept functions, can't get the argument count of a function in Lua
     * `toMatch` matches Lua string patterns or a LuauPolyfill `RegExp` whereas `toContain` matches exact substrings
     * `toStrictEqual` is omitted, there is no strict equality in Lua

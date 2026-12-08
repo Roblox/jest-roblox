@@ -1564,6 +1564,7 @@ describe(".toHaveLength", function()
 		{ { 1, 2 }, 2 },
 		{ {}, 0 },
 		{ { "a", "b" }, 2 },
+		{ "abc", 3 },
 		{ "", 0 },
 	}) do
 		local received = testCase[1]
@@ -1577,10 +1578,52 @@ describe(".toHaveLength", function()
 		end)
 	end
 
-	-- ROBLOX deviation START: add custom test to allow for Lua objects with a length value
+	-- ROBLOX deviation START: add custom tests for Lua tables, which use a number length property or else the length operator
 	local obj = { length = 12 }
 	it(string.format("{pass: false} expect(%s).toHaveLength(12)", stringify(obj)), function()
 		jestExpect(obj).toHaveLength(12)
+	end)
+
+	it("{pass: true} expect(table with holes).toHaveLength(#received)", function()
+		local received = { 1, nil, 3 }
+		jestExpect(received).toHaveLength(#received)
+		jestExpect(received).never.toHaveLength(#received + 1)
+	end)
+
+	it("{pass: true} expect(table with a string key).toHaveLength(2)", function()
+		local received = { 1, 2 }
+		received.a = 3
+		jestExpect(received).toHaveLength(2)
+		jestExpect(received).never.toHaveLength(3)
+	end)
+
+	it("{pass: true} expect(table with __len).toHaveLength(5)", function()
+		local received = setmetatable({ a = 1 }, {
+			__len = function()
+				return 5
+			end,
+		})
+		jestExpect(received).toHaveLength(5)
+		jestExpect(received).never.toHaveLength(0)
+	end)
+
+	it("{pass: true} expect(table with length method).toHaveLength(3)", function()
+		local received = setmetatable({ 1, 2, 3 }, {
+			__index = {
+				length = function()
+					return 0
+				end,
+			},
+		})
+		jestExpect(received).toHaveLength(3)
+		jestExpect(received).never.toHaveLength(0)
+	end)
+
+	it("{pass: true} expect(table with string length).toHaveLength(2)", function()
+		local received = { 1, 2 }
+		received.length = "x"
+		jestExpect(received).toHaveLength(2)
+		jestExpect(received).never.toHaveLength(0)
 	end)
 	-- ROBLOX deviation END
 
@@ -1604,6 +1647,7 @@ describe(".toHaveLength", function()
 	end
 
 	it("error cases", function()
+		-- ROBLOX deviation: a Lua table always has a length, so { a = 9 } fails with length 0, not a matcher error
 		expect(function()
 			jestExpect({ a = 9 }).toHaveLength(1)
 		end).toThrowErrorMatchingSnapshot()
