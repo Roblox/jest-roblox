@@ -2292,6 +2292,14 @@ Expected length: never <g>0</>
 Received string:       <r>""</>
 ]=]
 
+snapshots['.toHaveLength {pass: true} expect("abc").toHaveLength(3) 1'] = [=[
+
+<d>expect(</><r>received</><d>).</>never<d>.</>toHaveLength<d>(</><g>expected</><d>)</>
+
+Expected length: never <g>3</>
+Received string:       <r>"abc"</>
+]=]
+
 snapshots['.toHaveLength {pass: true} expect({"a", "b"}).toHaveLength(2) 1'] = [=[
 
 <d>expect(</><r>received</><d>).</>never<d>.</>toHaveLength<d>(</><g>expected</><d>)</>
@@ -2320,10 +2328,9 @@ snapshots[".toHaveLength error cases 1"] = [=[
 
 <d>expect(</><r>received</><d>).</>toHaveLength<d>(</><g>expected</><d>)</>
 
-<b>Matcher error</>: <r>received</> value must have a length property whose value must be a number
-
-Received has type:  table
-Received has value: <r>{"a": 9}</>
+Expected length: <g>1</>
+Received length: <r>0</>
+Received table:  <r>{"a": 9}</>
 ]=]
 
 snapshots[".toHaveLength error cases 2"] = [=[

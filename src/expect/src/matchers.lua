@@ -784,10 +784,19 @@ local function toHaveLength(
 		promise = self.promise,
 	}
 
-	-- ROBLOX deviation: only strings and array-like tables have a well defined built in length in Lua
-	-- we also allow for objects that have a length property
-	local hasLengthProperty = typeof(received) == "table" and typeof(received.length) == "number"
-	if not Array.isArray(received) and typeof(received) ~= "string" and not hasLengthProperty then
+	-- ROBLOX deviation: Lua values have no length property, so strings and tables use the length operator
+	-- we also allow for tables that have a length property whose value is a number
+	local receivedLength
+	if typeof(received) == "table" then
+		receivedLength = received.length
+		if typeof(receivedLength) ~= "number" then
+			receivedLength = #received
+		end
+	elseif typeof(received) == "string" then
+		receivedLength = #received
+	end
+
+	if typeof(receivedLength) ~= "number" then
 		error(
 			Error(
 				matcherErrorMessage(
@@ -804,15 +813,7 @@ local function toHaveLength(
 
 	ensureExpectedIsNonNegativeInteger(expected, matcherName, options)
 
-	local pass
-	local receivedLength
-	if received.length ~= nil then
-		receivedLength = received.length
-		pass = receivedLength == expected
-	else
-		receivedLength = #received
-		pass = receivedLength == expected
-	end
+	local pass = receivedLength == expected
 
 	local message = function()
 		local labelExpected = "Expected length"
