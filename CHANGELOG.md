@@ -1,6 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :bug: Release each test file's module sandboxes after it completes, so cached module functions no longer keep finished test files in memory ([#21](https://github.com/Roblox/jest-roblox/pull/21))
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.
