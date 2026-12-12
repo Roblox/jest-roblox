@@ -62,6 +62,16 @@ describe("Lua toThrowMatcher tests", function()
 		end).toThrow()
 	end)
 
+	it("preserves messages before locations embedded in tracebacks", function()
+		local message = "runtime error: Property 'TimeLength' is read-only\n"
+			.. "stack traceback:\n"
+			.. "\t[string \"Example\"]:21: in function 'example'"
+
+		jestExpect(function()
+			error(message, 0)
+		end).toThrow("TimeLength' is read-only")
+	end)
+
 	local function error1()
 		error(Error(""))
 	end

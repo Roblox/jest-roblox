@@ -175,6 +175,10 @@ local function createMatcher(matcherName: string, fromPromise: boolean?): RawMat
 					compareStack = debug.traceback(nil :: any, 2)
 					received()
 				end, function(error_)
+					if typeof(error_) == "error" then
+						error_ = tostring(error_)
+					end
+
 					if error_ == nil then
 						error_ = "nil"
 						-- if they specify a table with a message field we treat
@@ -222,7 +226,7 @@ local function createMatcher(matcherName: string, fromPromise: boolean?): RawMat
 							is not reported as part of the stack trace anywhere since it was captured and
 							re-errored
 						]]
-						local errorRegex = "[%S+\\.]+:[0-9]+:%s(.*)"
+						local errorRegex = "^[%S]+:[0-9]+:%s(.*)"
 						local _, _, result = error_:find(errorRegex)
 						if result ~= nil then
 							error_ = result
