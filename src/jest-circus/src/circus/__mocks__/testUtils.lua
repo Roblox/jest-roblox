@@ -15,6 +15,7 @@ local createTestEventHandler = require(script.Parent.testEventHandler).default
 type Circus = typeof(require(SrcModule))
 type Log = (...any) -> ()
 
+-- ROBLOX deviation: define the suite inside an isolated module registry.
 local function runTest(defineTests: (Circus, Log) -> ())
 	local stdout = {}
 	local function log(...: any)

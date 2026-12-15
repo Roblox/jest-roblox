@@ -14,6 +14,7 @@ local Packages = SrcModule.Parent.Parent
 local CircusModule = require(Packages.JestTypes)
 type Circus_EventHandler = CircusModule.Circus_EventHandler
 
+-- ROBLOX deviation: write events to the caller’s test log.
 local function createTestEventHandler(log: (...any) -> ()): Circus_EventHandler
 	local testEventHandler: Circus_EventHandler
 	function testEventHandler(_self, event, state)

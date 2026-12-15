@@ -8,6 +8,8 @@ The Jest Roblox API is similar to [the API used by JavaScript Jest](https://jest
 
 Jest Roblox tests run in a Roblox environment. You can run them in Studio or in [OCALE](https://create.roblox.com/docs/cloud/reference/features/luau-execution).
 
+The Studio runner needs permission to read and write `ModuleScript.Source`. Jest loads each isolated module through a temporary, detached ModuleScript. The original source stays unchanged and `ServerScriptService.LoadStringEnabled` can stay off. The temporary module receives Jest's `require`, the original `script` and the mocked globals as function arguments. Run tests only on code you trust.
+
 Add the `JestGlobals` and `Jest` packages to your dev dependencies in `wally.toml`.
 ```toml title="wally.toml"
 [dev-dependencies]

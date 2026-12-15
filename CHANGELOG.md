@@ -1,6 +1,9 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :broom: Run isolated modules in Studio without enabling `loadstring` or modifying function environments. The runner needs permission to read and write `ModuleScript.Source`.
+* :broom: Resolve relative paths in `jest.mock`, `jest.unmock` and `jest.requireActual` without reading the caller's function environment.
+* :broom: Separate module preparation from execution in JestRuntime so cached modules can run in a fresh sandbox for each test file.
 * :test_tube: Run Jest Circus helper tests without requiring `debug.loadmodule` or changing function environments.
 * :broom: Jest now uses the original functions captured by JestMockGenv to initialize and reset global mocks without calling `getfenv(0)`.
 * :broom: Use fake timers in the SummaryReporter tests instead of changing the environment of `getSummary`.

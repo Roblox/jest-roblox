@@ -318,12 +318,13 @@ function TestScheduler:scheduleTests(tests: Array<Test>, watcher: TestWatcher): 
 							testRunnerOptions
 						)
 						:expect()
-					-- ROBLOX deviation START: add cache of loaded module functions to a test runner
-					-- test runner should call clean up functions when it is done
-					testRunner:cleanup()
-					-- ROBLOX deviation END
 				end
 			end)
+
+			-- ROBLOX deviation: release prepared modules even if a reporter rejected.
+			for _, runner in testRunners do
+				runner:cleanup()
+			end
 
 			if not ok then
 				local error_ = result

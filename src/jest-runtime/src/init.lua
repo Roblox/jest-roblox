@@ -1,7 +1,4 @@
 --!nonstrict
---!nolint DeprecatedApi
--- ^ Intentional: jest's runtime uses getfenv/setfenv to install mocked
--- globals into module environments for now.
 -- ROBLOX upstream: https://github.com/facebook/jest/blob/v28.0.0/packages/jest-runtime/src/index.ts
 --[[*
  * Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved.
@@ -64,7 +61,8 @@ type FakeTimers = JestFakeTimers.FakeTimers
 -- 	expect: typeof(__unhandledIdentifier__ --[[ ROBLOX TODO: Unhandled node for type: TSQualifiedName ]] --[[ JestGlobals.expect ]]),
 -- }
 
-local LOADMODULE_ENABLED = pcall((debug :: any).loadmodule, Instance.new("ModuleScript"))
+local moduleLoader = require(script.moduleLoader)
+local moduleSources = require(script.moduleSources)
 
 type JestGlobals = {
 	expect: any,
@@ -1071,7 +1069,8 @@ function Runtime_private:requireModule<T>(
 	local moduleName = if moduleName_ == nil then from else moduleName_
 	-- ROBLOX deviation END
 	-- ROBLOX deviation START: additional interception. We need to make sure Symbol is only loaded once
-	if string.find(moduleName.Name, ".global$") then
+	if string.find(moduleName.Name, "%.global$") then
+		table.insert(self._cleanupFns, moduleSources.register(moduleName:GetFullName(), moduleName))
 		return (require :: any)(moduleName)
 	end
 	-- ROBLOX deviation END
@@ -1358,7 +1357,8 @@ function Runtime_private:requireModuleOrMock<T>(moduleName: ModuleScript): T
 	-- ROBLOX deviation END
 
 	-- ROBLOX deviation START: additional interception. We need to make sure Symbol is only loaded once
-	if string.find(moduleName.Name, ".global$") then
+	if string.find(moduleName.Name, "%.global$") then
+		table.insert(self._cleanupFns, moduleSources.register(moduleName:GetFullName(), moduleName))
 		return (require :: any)(moduleName)
 	end
 	-- ROBLOX deviation END
@@ -1678,10 +1678,11 @@ function Runtime_private:teardown(): ()
 	-- self._moduleImplementation = nil
 	-- ROBLOX deviation END
 
-	-- ROBLOX deviation START: additional cleanup logic for modules loaded with debug.loadmodule
+	-- ROBLOX deviation START: release modules prepared without a shared runner cache
 	for _, cleanup in ipairs(self._cleanupFns) do
 		cleanup()
 	end
+	table.clear(self._cleanupFns)
 	-- ROBLOX deviation END
 	self.isTornDown = true
 end
@@ -1872,52 +1873,23 @@ function Runtime_private:_execModule(
 	-- 	end
 	-- 	self._isCurrentlyExecutingManualMock = origCurrExecutingManualMock
 	-- 	self._currentlyExecutingModulePath = lastExecutingModulePath
-	-- ROBLOX note: each test runner stores its own cache of loaded module functions
-	local moduleFunction, defaultEnvironment, errorMessage, cleanupFn
-
+	-- A runner shares prepared code across test files. Each evaluation gets a fresh sandbox.
 	local modulePath = localModule.filename
-
-	if self._loadedModuleFns and self._loadedModuleFns[modulePath] then
-		local loadedModule = self._loadedModuleFns[modulePath] :: { any }
-		moduleFunction = loadedModule[1]
-		defaultEnvironment = loadedModule[2]
-	else
-		-- Narrowing this type here lets us appease the type checker while still
-		-- counting on types for the rest of this file
-		if LOADMODULE_ENABLED then
-			local loadmodule: (ModuleScript) -> (any, string, () -> any) = debug["loadmodule"]
-			moduleFunction, errorMessage, cleanupFn = loadmodule(modulePath)
+	local cache = self._loadedModuleFns
+	local prepared = if cache then cache[modulePath] else nil
+	if not prepared then
+		local execute, defaults, cleanup = moduleLoader.prepare(modulePath)
+		prepared = { execute, defaults, cleanup }
+		if cache then
+			cache[modulePath] = prepared
 		else
-			moduleFunction = loadstring(modulePath.Source, modulePath:GetFullName())
-		end
-		if moduleFunction == nil then
-			error(Error.new(errorMessage))
-		end
-
-		-- Cache initial environment table to inherit from later
-		defaultEnvironment = getfenv(moduleFunction)
-
-		if self._loadedModuleFns then
-			self._loadedModuleFns[modulePath] = { moduleFunction, defaultEnvironment, cleanupFn }
-		else
-			if cleanupFn ~= nil then
-				table.insert(self._cleanupFns, cleanupFn)
-			end
+			table.insert(self._cleanupFns, cleanup)
 		end
 	end
-
-	-- The default behavior for function environments is to inherit the table instance from the
-	-- parent environment. This means that each invocation of `moduleFunction()` will return
-	-- a new module instance but with the same environment table as `moduleFunction` itself at the
-	-- time of invocation. In order to properly sanbox module instances, we need to ensure that
-	-- each instance has its own distinct environment table containing the specific overrides for it,
-	-- but still inherits from the default parent environment for non-overriden
-	-- environment goodies.
-	-- local isInternal = false -- if options ~= nil and options.isInternalModule then options.isInternalModule else false
+	local execute, defaultEnvironment = prepared[1], prepared[2]
 	local isInternal = if options ~= nil and options.isInternalModule then options.isInternalModule else false
 
 	-- Data model references inside of sandbox
-	local dmScript = if LOADMODULE_ENABLED then defaultEnvironment.script else modulePath
 	local dmGame = defaultEnvironment.game
 	local dmWorkspace = defaultEnvironment.workspace
 	local dmPlugin = defaultEnvironment.plugin
@@ -1942,7 +1914,7 @@ function Runtime_private:_execModule(
 			Adding `script` directly into a table so that it is accessible to the debugger
 			It seems to be a similar issue to code inside of __index function not being debuggable
 		]]
-		script = dmScript,
+		script = modulePath,
 		game = dmGame,
 		workspace = dmWorkspace,
 		plugin = dmPlugin,
@@ -1951,27 +1923,19 @@ function Runtime_private:_execModule(
 		Game = dmGame,
 		Workspace = dmWorkspace,
 
-		require = if isInternal
-			then function(scriptInstance: ModuleScript | string)
-				if typeof(scriptInstance) == "string" then
-					local resolved = resolveInstancePath(dmScript, scriptInstance)
-					if resolved == nil then
-						return nativeRequire(scriptInstance)
-					end
-					scriptInstance = resolved
+		require = function(scriptInstance: ModuleScript | string)
+			if typeof(scriptInstance) == "string" then
+				local resolved = resolveInstancePath(modulePath, scriptInstance)
+				if resolved == nil then
+					return nativeRequire(scriptInstance)
 				end
+				scriptInstance = resolved
+			end
+			if isInternal then
 				return self:requireInternalModule(scriptInstance)
 			end
-			else function(scriptInstance: ModuleScript | string)
-				if typeof(scriptInstance) == "string" then
-					local resolved = resolveInstancePath(dmScript, scriptInstance)
-					if resolved == nil then
-						return nativeRequire(scriptInstance)
-					end
-					scriptInstance = resolved
-				end
-				return self:requireModuleOrMock(scriptInstance)
-			end,
+			return self:requireModuleOrMock(scriptInstance)
+		end,
 	}, {
 		__index = defaultEnvironment,
 	})
@@ -2015,8 +1979,7 @@ function Runtime_private:_execModule(
 	end
 	setupAutomocks(self._globalMocker.automocks, sandboxEnvironment, mockedSandboxEnvironment)
 
-	setfenv(moduleFunction, mockedSandboxEnvironment :: any)
-	local moduleResult = table.pack(moduleFunction())
+	local moduleResult = table.pack(execute(mockedSandboxEnvironment, self._cleanupFns))
 
 	if moduleResult.n ~= 1 and noModuleReturnRequired ~= true then
 		error(
@@ -2405,7 +2368,7 @@ function Runtime_private:_createJestObjectFor(from: ModuleScript): Jest
 	-- ROBLOX deviation START: using ModuleScript | string
 	local function unmock(moduleName: ModuleScript | string)
 		if typeof(moduleName) == "string" then
-			local callerScript = getfenv(2).script or from
+			local callerScript = moduleSources.resolve(debug.info(2, "s")) or from
 			local resolved = resolveInstancePath(callerScript, moduleName)
 			if resolved == nil then
 				error(`cannot unmock non-Instance path "{moduleName}"`)
@@ -2435,7 +2398,7 @@ function Runtime_private:_createJestObjectFor(from: ModuleScript): Jest
 	-- function mock(moduleName, mockFactory, options)
 	local function mock(moduleName: ModuleScript | string, mockFactory, options)
 		if typeof(moduleName) == "string" then
-			local callerScript = getfenv(2).script or from
+			local callerScript = moduleSources.resolve(debug.info(2, "s")) or from
 			local resolved = resolveInstancePath(callerScript, moduleName)
 			if resolved == nil then
 				error(`cannot mock non-Instance path "{moduleName}"`)
@@ -2635,7 +2598,7 @@ function Runtime_private:_createJestObjectFor(from: ModuleScript): Jest
 		-- requireActual = self.requireActual:bind(self, from),
 		requireActual = function(moduleName: ModuleScript | string)
 			if typeof(moduleName) == "string" then
-				local callerScript = getfenv(2).script or from
+				local callerScript = moduleSources.resolve(debug.info(2, "s")) or from
 				local resolved = resolveInstancePath(callerScript, moduleName)
 				if resolved == nil then
 					return self._nativeRequire(moduleName)
