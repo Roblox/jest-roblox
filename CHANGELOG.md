@@ -1,6 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :broom: Jest now uses the original functions captured by JestMockGenv to initialize and reset global mocks without calling `getfenv(0)`.
 * :broom: Use fake timers in the SummaryReporter tests instead of changing the environment of `getSummary`.
 
 ## 3.21.0 (2026-11-09)
