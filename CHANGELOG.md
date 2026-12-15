@@ -1,6 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :test_tube: Run Jest Circus helper tests without requiring `debug.loadmodule` or changing function environments.
 * :broom: Jest now uses the original functions captured by JestMockGenv to initialize and reset global mocks without calling `getfenv(0)`.
 * :broom: Use fake timers in the SummaryReporter tests instead of changing the environment of `getSummary`.
 
