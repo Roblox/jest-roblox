@@ -134,9 +134,14 @@ describe("global mocking & spying", function()
 	end)
 
 	it("resetAllMocks resets Lua globals back to their default behavior", function()
-		expect(math.random()).never.toBeNil()
+		local mockRand = moduleMocker:spyOn(jest.globalEnv.math, "random")
+		mockRand.mockReturnValue(42)
+		expect(math.random(1, 1)).toBe(42)
+
 		jest.resetAllMocks()
-		expect(math.random()).never.toBeNil()
+
+		expect(math.random(1, 1)).toBe(1)
+		expect(jest.globalEnv.math.random(1, 1)).toBe(1)
 	end)
 end)
 

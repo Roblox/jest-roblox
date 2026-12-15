@@ -605,11 +605,8 @@ function Runtime.new(config: Config_ProjectConfig, loadedModuleFns: { [ModuleScr
 	end)
 	-- ROBLOX deviation END
 	-- ROBLOX deviation START: mocking globals
-	self._globalMocker = GlobalMocker.new(jestMockGenvModule.MOCKABLE_GLOBALS)
-	-- TODO: if we want to mock more specific function environment members then
-	-- this will have to be rethought, but for what's being mocked now, it's
-	-- fine to draw from the global function environment.
-	self._moduleMocker:mockGlobals(self._globalMocker, getfenv(0))
+	self._globalMocker = GlobalMocker.new()
+	self._moduleMocker:mockGlobals(self._globalMocker, jestMockGenvModule.MOCKABLE_GLOBALS)
 	-- ROBLOX deviation END
 	self._isolatedModuleRegistry = nil
 	self._isolatedMockRegistry = nil
@@ -1632,7 +1629,7 @@ end
 function Runtime_private:resetAllMocks(): ()
 	self._moduleMocker:unmockGlobals(self._globalMocker)
 	self._moduleMocker:resetAllMocks()
-	self._moduleMocker:mockGlobals(self._globalMocker, getfenv(0))
+	self._moduleMocker:mockGlobals(self._globalMocker, jestMockGenvModule.MOCKABLE_GLOBALS)
 end
 function Runtime_private:clearAllMocks(): ()
 	self._moduleMocker:clearAllMocks()
