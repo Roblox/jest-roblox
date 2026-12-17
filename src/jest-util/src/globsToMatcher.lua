@@ -35,9 +35,10 @@ type CallableMatcher = typeof(setmetatable({
 
 type MatcherFn = (str: Config_Path) -> boolean
 type Matcher = CallableMatcher
+type GlobMatcher = { isMatch: Matcher, negated: boolean, literal: string? }
 -- ROBLOX deviation END
 
-local globsToMatchersMap = Map.new() :: Map<string, { isMatch: Matcher, negated: boolean }>
+local globsToMatchersMap = Map.new() :: Map<string, GlobMatcher>
 
 local picomatchOptions = { dot = true }
 
@@ -71,8 +72,11 @@ local function globsToMatcher(globs: Array<Config_Glob>): MatcherFn
 		if not globsToMatchersMap:has(glob) then
 			local isMatch = picomatch(glob, picomatchOptions, true) :: Matcher
 
+			-- ROBLOX deviation: SearchSource appends an optional Lua extension to testMatch.
+			local path = string.match(glob, "^%*%*/([%w_./%-]+)%?%(%.lua|%.luau%)$")
 			local matcher = {
 				isMatch = isMatch,
+				literal = if path then string.match(path, "([^/]+)$") else nil,
 				-- Matchers that are negated have different behavior than matchers that
 				-- are not negated, so we need to store this information ahead of time.
 				negated = isMatch.state.negated or Boolean.toJSBoolean(isMatch.state.negatedExtglob),
@@ -81,7 +85,7 @@ local function globsToMatcher(globs: Array<Config_Glob>): MatcherFn
 			globsToMatchersMap:set(glob, matcher)
 		end
 
-		return globsToMatchersMap:get(glob) :: { isMatch: Matcher, negated: boolean }
+		return globsToMatchersMap:get(glob) :: GlobMatcher
 	end)
 
 	return function(path)
@@ -101,7 +105,10 @@ local function globsToMatcher(globs: Array<Config_Glob>): MatcherFn
 				negatives += 1
 			end
 
-			local matched = isMatch(replacedPath)
+			-- ROBLOX deviation: A literal filename can rule out a path, but only picomatch can include it.
+			local literal = ref.literal
+			local matched = (literal == nil or string.find(replacedPath, literal, 1, true) ~= nil)
+				and isMatch(replacedPath)
 
 			if not matched and negated then
 				-- The path was not matched, and the matcher is a negated matcher, so we
