@@ -171,3 +171,45 @@ it("works like micromatch with negated extglobs", function()
 		false
 	)
 end)
+
+-- ROBLOX deviation START: SearchSource appends an optional Lua extension to testMatch
+JestGlobals.afterEach(function()
+	JestGlobals.jest.restoreAllMocks()
+end)
+
+it("skips picomatch for unrelated literal test filenames", function()
+	local picomatch = require(Packages.Picomatch)
+	local matcher = globsToMatcher({ "**/alpha-beta.test?(.lua|.luau)", "**/tests/other_file-2.test?(.lua|.luau)" })
+	local spy = JestGlobals.jest.spyOn(picomatch, "test")
+
+	expect(matcher("alpha-beta.test")).toBe(true)
+	expect(matcher("src/tests/unrelated.test.lua")).toBe(false)
+	expect(spy).toHaveBeenCalledTimes(1)
+end)
+
+it("keeps the full path and optional Lua extension significant for literal test paths", function()
+	local matcher = globsToMatcher({ "**/tests/nested/alpha-beta.test?(.lua|.luau)" })
+
+	expect(matcher("src/tests/nested/alpha-beta.test")).toBe(true)
+	expect(matcher("src/tests/nested/alpha-beta.test.lua")).toBe(true)
+	expect(matcher("src/tests/nested/alpha-beta.test.luau")).toBe(true)
+	expect(matcher("src/other/nested/alpha-beta.test")).toBe(false)
+	expect(matcher("src/tests/nested/alpha-beta.test.bak")).toBe(false)
+	expect(matcher("src/tests/nested/unrelated.test")).toBe(false)
+end)
+
+it("keeps pattern order when literal test paths are mixed with negated globs", function()
+	local matcher = globsToMatcher({
+		"**/ex?mple.test?(.lua|.luau)",
+		"**/excluded.test?(.lua|.luau)",
+		"!**/private/**",
+		"!**/excluded.test?(.lua|.luau)",
+		"**/private/included.test?(.lua|.luau)",
+	})
+
+	expect(matcher("src/public/example.test")).toBe(true)
+	expect(matcher("src/public/excluded.test")).toBe(false)
+	expect(matcher("src/private/example.test")).toBe(false)
+	expect(matcher("src/private/included.test")).toBe(true)
+end)
+-- ROBLOX deviation END
