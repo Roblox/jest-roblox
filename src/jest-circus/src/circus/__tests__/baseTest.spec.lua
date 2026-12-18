@@ -9,27 +9,22 @@
 local CurrentModule = script.Parent
 local SrcModule = CurrentModule.Parent
 local Packages = SrcModule.Parent.Parent
+local Error = require(Packages.LuauPolyfill).Error
 local runTest = require(script.Parent.Parent.__mocks__.testUtils).runTest
 
 local JestGlobals = require(Packages.Dev.JestGlobals)
 local expect = JestGlobals.expect
 local test = JestGlobals.test
 
--- ROBLOX deviation: these tests require loadmodule
-local loadModuleEnabled = pcall((debug :: any).loadmodule, Instance.new("ModuleScript"))
-if not loadModuleEnabled then
-	test = test.skip :: any
-end
-
 test("simple test", function()
-	local stdout = runTest([[
-			describe("describe", function()
-				beforeEach(function() end)
-				afterEach(function() end)
-				test("one", function() end)
-				test("two", function() end)
-			end)
-	]]).stdout
+	local stdout = runTest(function(circus)
+		circus.describe("describe", function()
+			circus.beforeEach(function() end)
+			circus.afterEach(function() end)
+			circus.test("one", function() end)
+			circus.test("two", function() end)
+		end)
+	end).stdout
 	expect(stdout).toMatchSnapshot()
 end)
 -- ROBLOX deviation START: see if we can make this work later
@@ -44,17 +39,38 @@ end)
 -- 	expect(stdout).toMatchSnapshot()
 -- end)
 test("failures", function()
-	local stdout = runTest([[
-			describe("describe", function()
-				beforeEach(function() end)
-				afterEach(function()
-					error(Error.new("banana"))
-				end)
-				test("one", function()
-					error(Error.new("kentucky"))
-				end)
-				test("two", function() end)
+	local stdout = runTest(function(circus)
+		circus.describe("describe", function()
+			circus.beforeEach(function() end)
+			circus.afterEach(function()
+				error(Error.new("banana"))
 			end)
-  		]]).stdout
+			circus.test("one", function()
+				error(Error.new("kentucky"))
+			end)
+			circus.test("two", function() end)
+		end)
+	end).stdout
 	expect(stdout).toMatchSnapshot()
+end)
+
+test("a definition error does not leak tests or retry settings into the next run", function()
+	local types, previousRetries
+	expect(function()
+		runTest(function(circus)
+			types = require(SrcModule.types)
+			previousRetries = _G[types.RETRY_TIMES]
+			JestGlobals.jest.retryTimes(3)
+			circus.test("abandoned", function() end)
+			error("definition failed")
+		end)
+	end).toThrow("definition failed")
+	expect(_G[types.STATE_SYM]).toBeNil()
+	expect(_G[types.RETRY_TIMES]).toBe(previousRetries)
+
+	local stdout = runTest(function(circus)
+		circus.test("fresh", function() end)
+	end).stdout
+	expect(stdout).never.toContain("abandoned")
+	expect(stdout).toContain("test_fn_success: fresh")
 end)

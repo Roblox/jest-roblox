@@ -6,76 +6,48 @@
  * LICENSE file in the root directory of this source tree.
  ]]
 
-local exports = {}
-type ExecaSyncReturnValue = any
+local SrcModule = script.Parent.Parent
+local Packages = SrcModule.Parent.Parent
+local jest = require(Packages.Dev.JestGlobals).jest
+local Array = require(Packages.LuauPolyfill).Array
+local createTestEventHandler = require(script.Parent.testEventHandler).default
 
-type Result = ExecaSyncReturnValue & { status: number, error_: string }
-local function runTest(source: string)
-	local content = ([[
-		return function(script_)
-			-- ROBLOX deviation START
-			local Module = require(script_.Parent.Module)
-			Module.resetModules()
-			local require = Module.requireOverride
-			local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-			local Array = LuauPolyfill.Array
-			local Error = LuauPolyfill.Error
-			local console = LuauPolyfill.console
+type Circus = typeof(require(SrcModule))
+type Log = (...any) -> ()
 
-			local stdout = {}
+-- ROBLOX deviation: define the suite inside an isolated module registry.
+local function runTest(defineTests: (Circus, Log) -> ())
+	local stdout = {}
+	local function log(...: any)
+		table.insert(stdout, Array.join({ ... }, " "))
+	end
 
-			local function getStdout()
-				return Array.join(stdout, "\n")
-			end
+	jest.isolateModules(function()
+		-- The module registry is isolated, but Circus stores state and retry options in _G.
+		local types = require(SrcModule.types)
+		local retryTimes = _G[types.RETRY_TIMES]
+		local retryImmediately = _G[types.RETRY_IMMEDIATELY]
+		local waitBeforeRetry = _G[types.WAIT_BEFORE_RETRY]
+		local logErrorsBeforeRetry = _G[types.LOG_ERRORS_BEFORE_RETRY]
 
-			local function log(...)
-				table.insert(stdout, Array.join({ ... }, " "))
-			end
+		local ok, err = pcall(function()
+			local circus = require(SrcModule)
+			require(SrcModule.state).addEventHandler(createTestEventHandler(log))
+			defineTests(circus, log)
+			require(SrcModule.run).default():expect()
+		end)
 
-			console.log = log
-
-			local global = getfenv()
-			-- ROBLOX deviation END
-
-			local circus = require(script_.Parent.Parent)
-
-
-			global.test = circus.test
-			global.describe = circus.describe
-			global.beforeEach = circus.beforeEach
-			global.afterEach = circus.afterEach
-			global.beforeAll = circus.beforeAll
-			global.afterAll = circus.afterAll
-
-			local testEventHandler = require(script_.Parent.testEventHandler).default
-			local addEventHandler = require(script_.Parent.Parent.state).addEventHandler
-			addEventHandler(testEventHandler)
-
-			%s
-
-			local run = require(script_.Parent.Parent.run).default
-
-			run();
-
-			return getStdout()
+		_G[types.STATE_SYM] = nil
+		_G[types.RETRY_TIMES] = retryTimes
+		_G[types.RETRY_IMMEDIATELY] = retryImmediately
+		_G[types.WAIT_BEFORE_RETRY] = waitBeforeRetry
+		_G[types.LOG_ERRORS_BEFORE_RETRY] = logErrorsBeforeRetry
+		if not ok then
+			error(err, 0)
 		end
-  ]]):format(source)
+	end)
 
-	local moduleScript = Instance.new("ModuleScript")
-	moduleScript.Source = content
-
-	local loadmodule: (ModuleScript) -> (any, string, () -> any) = (debug :: any).loadmodule
-	local moduleFunction, error_ = loadmodule(moduleScript)
-
-	assert(moduleFunction, ("Error while loading code: %s"):format(tostring(error_)))
-
-	local run = moduleFunction()
-
-	local stdout = run(script)
-
-	return {
-		stdout = stdout,
-	}
+	return { stdout = Array.join(stdout, "\n") }
 end
-exports.runTest = runTest
-return exports
+
+return { runTest = runTest }

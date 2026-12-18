@@ -15,6 +15,7 @@ local Object = LuauPolyfill.Object
 local Set = LuauPolyfill.Set
 
 local JestGlobals = require(Packages.Dev.JestGlobals)
+local jest = JestGlobals.jest
 local expect = JestGlobals.expect
 local it = JestGlobals.it
 local beforeEach = JestGlobals.beforeEach
@@ -30,10 +31,11 @@ local process = {
 }
 
 local env = Object.assign({}, process.env)
-local originalDateTime
 local write = process.stderr.write
 local globalConfig = { rootDir = "root", watch = false }
 local results = {}
+-- ROBLOX deviation: setSystemTime takes seconds, but startTime is in milliseconds.
+local startTime = 1000 - 10
 
 local function requireReporter()
 	SummaryReporter = require(CurrentModule.SummaryReporter).default
@@ -49,27 +51,15 @@ beforeEach(function()
 		end,
 	})
 
-	local utilsModule = require(CurrentModule.utils)
-	local actual = getfenv(utilsModule.getSummary)
-	originalDateTime = actual.DateTime
-	actual.DateTime = {
-		now = function()
-			return ({
-				UnixTimestampMillis = 10,
-			} :: any) :: DateTime
-		end,
-	}
-	setfenv(utilsModule.getSummary, actual)
+	jest.useFakeTimers()
+	jest.setSystemTime(1)
 end)
 
 afterEach(function()
 	results = {}
 	process.env = env
 	process.stderr.write = write
-	local utilsModule = require(CurrentModule.utils)
-	local actual = getfenv(utilsModule.getSummary)
-	actual.DateTime = originalDateTime
-	setfenv(utilsModule.getSummary, actual)
+	jest.useRealTimers()
 end)
 
 it("snapshots needs update with npm test", function()
@@ -80,7 +70,7 @@ it("snapshots needs update with npm test", function()
 		numTotalTestSuites = 1,
 		numTotalTests = 1,
 		snapshot = { filesUnmatched = 1, total = 2, uncheckedKeysByFile = {}, unmatched = 2 },
-		startTime = 0,
+		startTime = startTime,
 		testResults = {},
 	}
 	process.env.npm_config_user_agent = "npm"
@@ -105,7 +95,7 @@ it("snapshots needs update with yarn test", function()
 			uncheckedKeysByFile = {},
 			unmatched = 2,
 		},
-		startTime = 0,
+		startTime = startTime,
 		testResults = {},
 	}
 	process.env.npm_config_user_agent = "yarn"
@@ -140,7 +130,7 @@ it("snapshots all have results (no update)", function()
 			unmatched = 1,
 			updated = 1,
 		},
-		startTime = 0,
+		startTime = startTime,
 		testResults = {},
 	}
 	requireReporter()
@@ -174,7 +164,7 @@ it("snapshots all have results (after update)", function()
 			unmatched = 1,
 			updated = 1,
 		},
-		startTime = 0,
+		startTime = startTime,
 		testResults = {},
 	}
 	requireReporter()

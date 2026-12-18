@@ -162,12 +162,13 @@ function TestRunner:_createParallelTestRun(
 end
 
 function TestRunner:cleanup()
-	for _, val in self._loadedModuleFns do
-		local cleanup = val[3]
+	for _, prepared in self._loadedModuleFns do
+		local cleanup = prepared[3]
 		if cleanup ~= nil then
 			cleanup()
 		end
 	end
+	table.clear(self._loadedModuleFns)
 end
 
 type CancelRun = Error & {}

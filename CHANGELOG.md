@@ -1,6 +1,13 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :sparkles: Automatically reuse compiled modules in indexed Studio test places and pass Jest bindings directly.
+* :broom: Run isolated modules in Studio without enabling `loadstring` or modifying function environments. The runner needs permission to read and write `ModuleScript.Source`.
+* :broom: Resolve relative paths in `jest.mock`, `jest.unmock` and `jest.requireActual` without reading the caller's function environment.
+* :broom: Separate module preparation from execution in JestRuntime so cached modules can run in a fresh sandbox for each test file.
+* :test_tube: Run Jest Circus helper tests without requiring `debug.loadmodule` or changing function environments.
+* :broom: Jest now uses the original functions captured by JestMockGenv to initialize and reset global mocks without calling `getfenv(0)`.
+* :broom: Use fake timers in the SummaryReporter tests instead of changing the environment of `getSummary`.
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.

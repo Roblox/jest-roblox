@@ -3,15 +3,12 @@
 local CurrentModule = script.Parent
 local SrcModule = CurrentModule.Parent
 local Packages = SrcModule.Parent.Parent
-
-local Symbol = require(Packages.Symbol)
+local Error = require(Packages.LuauPolyfill).Error
 
 local JestGlobals = require(Packages.Dev.JestGlobals)
+local jest = JestGlobals.jest
 local expect = JestGlobals.expect
 local test = JestGlobals.test
-local afterEach = JestGlobals.afterEach
-
-local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
 
 local runTest = require(script.Parent.Parent.__mocks__.testUtils).runTest
 
@@ -20,34 +17,21 @@ local function countOccurrences(text: string, pattern: string): number
 	return count
 end
 
-local loadModuleEnabled = pcall((debug :: any).loadmodule, Instance.new("ModuleScript"))
-if not loadModuleEnabled then
-	test = test.skip :: any
-end
-
-afterEach(function()
-	_G[RETRY_TIMES] = nil
-end)
-
 test("retries a failing test when retryTimes is set", function()
-	local stdout = runTest([[
-		local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-		local Symbol = LuauPolyfill.Symbol
-		local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
-
-		_G[RETRY_TIMES] = 2
+	local stdout = runTest(function(circus)
+		jest.retryTimes(2)
 
 		local attempts = 0
 
-		describe("retry", function()
-			test("fails then passes", function()
+		circus.describe("retry", function()
+			circus.test("fails then passes", function()
 				attempts = attempts + 1
 				if attempts < 3 then
 					error(Error.new("not yet"))
 				end
 			end)
 		end)
-	]]).stdout
+	end).stdout
 
 	expect(countOccurrences(stdout, "test_retry: fails then passes")).toBe(2)
 	expect(countOccurrences(stdout, "test_fn_failure: fails then passes")).toBe(2)
@@ -56,19 +40,15 @@ test("retries a failing test when retryTimes is set", function()
 end)
 
 test("does not retry when retryTimes is 0", function()
-	local stdout = runTest([[
-		local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-		local Symbol = LuauPolyfill.Symbol
-		local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
+	local stdout = runTest(function(circus)
+		jest.retryTimes(0)
 
-		_G[RETRY_TIMES] = 0
-
-		describe("no retry", function()
-			test("fails immediately", function()
+		circus.describe("no retry", function()
+			circus.test("fails immediately", function()
 				error(Error.new("always fails"))
 			end)
 		end)
-	]]).stdout
+	end).stdout
 
 	expect(countOccurrences(stdout, "test_retry: fails immediately")).toBe(0)
 	expect(countOccurrences(stdout, "test_fn_failure: fails immediately")).toBe(1)
@@ -77,19 +57,15 @@ test("does not retry when retryTimes is 0", function()
 end)
 
 test("stops retrying after exhausting retries", function()
-	local stdout = runTest([[
-		local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-		local Symbol = LuauPolyfill.Symbol
-		local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
+	local stdout = runTest(function(circus)
+		jest.retryTimes(1)
 
-		_G[RETRY_TIMES] = 1
-
-		describe("exhausted retries", function()
-			test("always fails", function()
+		circus.describe("exhausted retries", function()
+			circus.test("always fails", function()
 				error(Error.new("permanent failure"))
 			end)
 		end)
-	]]).stdout
+	end).stdout
 
 	expect(countOccurrences(stdout, "test_retry: always fails")).toBe(1)
 	expect(countOccurrences(stdout, "test_fn_failure: always fails")).toBe(2)
@@ -98,29 +74,25 @@ test("stops retrying after exhausting retries", function()
 end)
 
 test("only retries tests that failed, not passing ones", function()
-	local stdout = runTest([[
-		local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-		local Symbol = LuauPolyfill.Symbol
-		local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
-
-		_G[RETRY_TIMES] = 2
+	local stdout = runTest(function(circus, log)
+		jest.retryTimes(2)
 
 		local passCount = 0
 
-		describe("mixed", function()
-			afterAll(function()
-				console.log("passCount:", passCount)
+		circus.describe("mixed", function()
+			circus.afterAll(function()
+				log("passCount:", passCount)
 			end)
 
-			test("passes first time", function()
+			circus.test("passes first time", function()
 				passCount = passCount + 1
 			end)
 
-			test("always fails", function()
+			circus.test("always fails", function()
 				error(Error.new("nope"))
 			end)
 		end)
-	]]).stdout
+	end).stdout
 
 	expect(countOccurrences(stdout, "test_retry: passes first time")).toBe(0)
 	expect(countOccurrences(stdout, "test_fn_success: passes first time")).toBe(1)
@@ -132,24 +104,18 @@ test("only retries tests that failed, not passing ones", function()
 end)
 
 test("retryImmediately retries inline before other tests run", function()
-	local stdout = runTest([[
-		local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-		local Symbol = LuauPolyfill.Symbol
-		local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
-		local RETRY_IMMEDIATELY = Symbol.for_("RETRY_IMMEDIATELY")
-
-		_G[RETRY_TIMES] = 2
-		_G[RETRY_IMMEDIATELY] = true
+	local stdout = runTest(function(circus, log)
+		jest.retryTimes(2, { retryImmediately = true })
 
 		local order = {}
 
-		describe("immediate retry", function()
-			afterAll(function()
-				console.log("order:", table.concat(order, ","))
+		circus.describe("immediate retry", function()
+			circus.afterAll(function()
+				log("order:", table.concat(order, ","))
 			end)
 
 			local attempts = 0
-			test("fails then passes", function()
+			circus.test("fails then passes", function()
 				attempts = attempts + 1
 				table.insert(order, "A" .. attempts)
 				if attempts < 3 then
@@ -157,11 +123,11 @@ test("retryImmediately retries inline before other tests run", function()
 				end
 			end)
 
-			test("second test", function()
+			circus.test("second test", function()
 				table.insert(order, "B")
 			end)
 		end)
-	]]).stdout
+	end).stdout
 
 	-- With retryImmediately, the retry of "fails then passes" should happen
 	-- before "second test" runs (A1,A2,A3 then B)
@@ -170,22 +136,18 @@ test("retryImmediately retries inline before other tests run", function()
 end)
 
 test("deferred retry runs after other tests (default behavior)", function()
-	local stdout = runTest([[
-		local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-		local Symbol = LuauPolyfill.Symbol
-		local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
-
-		_G[RETRY_TIMES] = 2
+	local stdout = runTest(function(circus, log)
+		jest.retryTimes(2)
 
 		local order = {}
 
-		describe("deferred retry", function()
-			afterAll(function()
-				console.log("order:", table.concat(order, ","))
+		circus.describe("deferred retry", function()
+			circus.afterAll(function()
+				log("order:", table.concat(order, ","))
 			end)
 
 			local attempts = 0
-			test("fails then passes", function()
+			circus.test("fails then passes", function()
 				attempts = attempts + 1
 				table.insert(order, "A" .. attempts)
 				if attempts < 3 then
@@ -193,11 +155,11 @@ test("deferred retry runs after other tests (default behavior)", function()
 				end
 			end)
 
-			test("second test", function()
+			circus.test("second test", function()
 				table.insert(order, "B")
 			end)
 		end)
-	]]).stdout
+	end).stdout
 
 	-- Without retryImmediately, "second test" runs before retries (A1,B,A2,A3)
 	expect(stdout).toContain("order: A1,B,A2,A3")
@@ -205,26 +167,20 @@ test("deferred retry runs after other tests (default behavior)", function()
 end)
 
 test("logErrorsBeforeRetry populates retryReasons", function()
-	local stdout = runTest([[
-		local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-		local Symbol = LuauPolyfill.Symbol
-		local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
-		local LOG_ERRORS_BEFORE_RETRY = Symbol.for_("LOG_ERRORS_BEFORE_RETRY")
-
-		_G[RETRY_TIMES] = 2
-		_G[LOG_ERRORS_BEFORE_RETRY] = true
+	local stdout = runTest(function(circus)
+		jest.retryTimes(2, { logErrorsBeforeRetry = true })
 
 		local attempts = 0
 
-		describe("logErrors", function()
-			test("fails then passes", function()
+		circus.describe("logErrors", function()
+			circus.test("fails then passes", function()
 				attempts = attempts + 1
 				if attempts < 3 then
 					error(Error.new("attempt " .. attempts .. " failed"))
 				end
 			end)
 		end)
-	]]).stdout
+	end).stdout
 
 	expect(countOccurrences(stdout, "test_retry: fails then passes")).toBe(2)
 	expect(countOccurrences(stdout, "test_fn_success: fails then passes")).toBe(1)
@@ -232,26 +188,18 @@ test("logErrorsBeforeRetry populates retryReasons", function()
 end)
 
 test("combined options work together", function()
-	local stdout = runTest([[
-		local LuauPolyfill = require(script_.Parent.Parent.Parent.Parent.LuauPolyfill)
-		local Symbol = LuauPolyfill.Symbol
-		local RETRY_TIMES = Symbol.for_("RETRY_TIMES")
-		local RETRY_IMMEDIATELY = Symbol.for_("RETRY_IMMEDIATELY")
-		local LOG_ERRORS_BEFORE_RETRY = Symbol.for_("LOG_ERRORS_BEFORE_RETRY")
-
-		_G[RETRY_TIMES] = 2
-		_G[RETRY_IMMEDIATELY] = true
-		_G[LOG_ERRORS_BEFORE_RETRY] = true
+	local stdout = runTest(function(circus, log)
+		jest.retryTimes(2, { retryImmediately = true, logErrorsBeforeRetry = true })
 
 		local order = {}
 		local attempts = 0
 
-		describe("combined", function()
-			afterAll(function()
-				console.log("order:", table.concat(order, ","))
+		circus.describe("combined", function()
+			circus.afterAll(function()
+				log("order:", table.concat(order, ","))
 			end)
 
-			test("fails then passes", function()
+			circus.test("fails then passes", function()
 				attempts = attempts + 1
 				table.insert(order, "A" .. attempts)
 				if attempts < 2 then
@@ -259,11 +207,11 @@ test("combined options work together", function()
 				end
 			end)
 
-			test("second", function()
+			circus.test("second", function()
 				table.insert(order, "B")
 			end)
 		end)
-	]]).stdout
+	end).stdout
 
 	-- retryImmediately: retry happens before second test
 	expect(stdout).toContain("order: A1,A2,B")
