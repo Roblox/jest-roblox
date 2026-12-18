@@ -1,6 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :sparkles: Let Studio runners reuse compiled module factories across test files when the runner supplies source analysis.
 * :broom: Run isolated modules in Studio without enabling `loadstring` or modifying function environments. The runner needs permission to read and write `ModuleScript.Source`.
 * :broom: Resolve relative paths in `jest.mock`, `jest.unmock` and `jest.requireActual` without reading the caller's function environment.
 * :broom: Separate module preparation from execution in JestRuntime so cached modules can run in a fresh sandbox for each test file.

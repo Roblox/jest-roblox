@@ -342,6 +342,7 @@ type Runtime_private = { --
 	-- _isolatedMockRegistry: Map<string, any> | nil,
 	_mockRegistry: Map<ModuleScript, any>,
 	_loadedModuleFns: { [ModuleScript]: { any } }?,
+	_factoryPlans: moduleLoader.Plans?,
 	_isolatedMockRegistry: Map<ModuleScript, any> | nil,
 	-- ROBLOX deviation END
 	-- ROBLOX deviation START: skipped
@@ -530,7 +531,11 @@ type Runtime_statics = {
 	-- 	coverageOptions: ShouldInstrumentOptions,
 	-- 	testPath: Config_Path
 	-- ) -> Runtime,
-	new: (config: Config_ProjectConfig, loadedModuleFns: { [ModuleScript]: { any } }?) -> Runtime,
+	new: (
+		config: Config_ProjectConfig,
+		loadedModuleFns: { [ModuleScript]: { any } }?,
+		factoryPlans: moduleLoader.Plans?
+	) -> Runtime,
 	-- ROBLOX deviation END
 }
 
@@ -550,7 +555,11 @@ local Runtime_private = Runtime :: Runtime_private & Runtime_statics;
 -- 	coverageOptions: ShouldInstrumentOptions,
 -- 	testPath: Config_Path
 -- ): Runtime
-function Runtime.new(config: Config_ProjectConfig, loadedModuleFns: { [ModuleScript]: { any } }?): Runtime
+function Runtime.new(
+	config: Config_ProjectConfig,
+	loadedModuleFns: { [ModuleScript]: { any } }?,
+	factoryPlans: moduleLoader.Plans?
+): Runtime
 	-- ROBLOX deviation START: cast to private type to access methods properly
 	-- local self = setmetatable({}, Runtime)
 	local self = (setmetatable({}, Runtime) :: any) :: Runtime_private
@@ -582,6 +591,7 @@ function Runtime.new(config: Config_ProjectConfig, loadedModuleFns: { [ModuleScr
 	self._mockRegistry = Map.new()
 	-- ROBLOX deviation START: add cache of loaded module functions to a test runner
 	self._loadedModuleFns = loadedModuleFns
+	self._factoryPlans = factoryPlans
 	-- ROBLOX deviation END
 	-- ROBLOX deviation START: skipped
 	-- self._moduleMockRegistry = Map.new()
@@ -1878,7 +1888,7 @@ function Runtime_private:_execModule(
 	local cache = self._loadedModuleFns
 	local prepared = if cache then cache[modulePath] else nil
 	if not prepared then
-		local execute, defaults, cleanup = moduleLoader.prepare(modulePath)
+		local execute, defaults, cleanup = moduleLoader.prepare(modulePath, self._factoryPlans)
 		prepared = { execute, defaults, cleanup }
 		if cache then
 			cache[modulePath] = prepared

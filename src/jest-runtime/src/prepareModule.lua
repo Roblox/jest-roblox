@@ -23,9 +23,14 @@ local function mirror(parent: Instance?): (Folder?, Folder?)
 	return folder, root or folder
 end
 
-local function prepareModule(moduleScript: ModuleScript, onLoad: OnLoad): (Execute, Environment, () -> ())
-	local original = moduleScript.Source
-	local source, _, serial = wrapModule.wrap(original)
+local function prepareModule(
+	moduleScript: ModuleScript,
+	onLoad: OnLoad,
+	plans: wrapModule.Plans?
+): (Execute, Environment, () -> ())
+	local source, _, serial, reusable = wrapModule.wrap(moduleScript.Source, plans)
+	local cached = nil
+	local closed = false
 	local parent, root = mirror(moduleScript.Parent)
 	local name = moduleScript.Name
 	local owner = moduleSources.resolve(moduleScript:GetFullName())
@@ -42,30 +47,54 @@ local function prepareModule(moduleScript: ModuleScript, onLoad: OnLoad): (Execu
 		wrapper:Destroy()
 	end
 
-	local function execute(environment: Environment, cleanups: { () -> () }?)
+	local function loadWrapper(cleanups: { () -> () }?)
+		assert(not closed, "Module preparation has been released")
+		if cached then
+			return cached
+		end
 		if retry then
-			original = moduleScript.Source
-			source = wrapModule.wrap(original)
+			source = wrapModule.wrap(moduleScript.Source, nil)
+			reusable = false
 			retry = false
 		end
 		local wrapper = Instance.new("ModuleScript")
 		wrappers[wrapper] = true
-		if cleanups then
+		if cleanups and not reusable then
 			-- Keep the script name available until the test file's traceback is captured.
 			table.insert(cleanups, function()
 				release(wrapper)
 			end)
 		end
-		wrapper.Name = name
-		wrapModule.write(wrapper, source)
-		wrapper.Parent = parent
-		local ok, descriptor = pcall(require :: (ModuleScript) -> any, wrapper)
-		if not ok then
+		local ok, descriptor = pcall(function()
+			wrapper.Name = name
+			wrapModule.write(wrapper, source)
+			assert(not closed and wrappers[wrapper], "Module preparation has been released")
+			wrapper.Parent = parent
+			return (require :: (ModuleScript) -> any)(wrapper)
+		end)
+		if not ok or descriptor == false then
 			release(wrapper)
+			if reusable and not closed then
+				retry = true
+				return loadWrapper(cleanups)
+			end
 			retry = true
 			error(descriptor, 0)
 		end
 
+		assert(not closed and wrappers[wrapper], "Module preparation has been released")
+		if reusable then
+			if cached then
+				release(wrapper)
+				return cached
+			end
+			cached = descriptor
+		end
+		return descriptor
+	end
+
+	local function execute(environment: Environment, cleanups: { () -> () }?)
+		local descriptor = loadWrapper(cleanups)
 		local args = table.create(#bindings)
 		for i, key in bindings do
 			args[i] = environment[key]
@@ -76,6 +105,8 @@ local function prepareModule(moduleScript: ModuleScript, onLoad: OnLoad): (Execu
 	end
 
 	local function cleanup()
+		closed = true
+		cached = nil
 		for wrapper in wrappers do
 			release(wrapper)
 		end
