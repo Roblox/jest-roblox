@@ -62,6 +62,11 @@ type FakeTimers = JestFakeTimers.FakeTimers
 -- }
 
 local moduleLoader = require(script.moduleLoader)
+
+-- Preserve the distinction between no return, one nil and multiple returns.
+local function moduleResult(...: any): (number, any)
+	return select("#", ...), (...)
+end
 local moduleSources = require(script.moduleSources)
 
 type JestGlobals = {
@@ -342,7 +347,6 @@ type Runtime_private = { --
 	-- _isolatedMockRegistry: Map<string, any> | nil,
 	_mockRegistry: Map<ModuleScript, any>,
 	_loadedModuleFns: { [ModuleScript]: { any } }?,
-	_factoryPlans: moduleLoader.Plans?,
 	_isolatedMockRegistry: Map<ModuleScript, any> | nil,
 	-- ROBLOX deviation END
 	-- ROBLOX deviation START: skipped
@@ -531,11 +535,7 @@ type Runtime_statics = {
 	-- 	coverageOptions: ShouldInstrumentOptions,
 	-- 	testPath: Config_Path
 	-- ) -> Runtime,
-	new: (
-		config: Config_ProjectConfig,
-		loadedModuleFns: { [ModuleScript]: { any } }?,
-		factoryPlans: moduleLoader.Plans?
-	) -> Runtime,
+	new: (config: Config_ProjectConfig, loadedModuleFns: { [ModuleScript]: { any } }?) -> Runtime,
 	-- ROBLOX deviation END
 }
 
@@ -555,11 +555,7 @@ local Runtime_private = Runtime :: Runtime_private & Runtime_statics;
 -- 	coverageOptions: ShouldInstrumentOptions,
 -- 	testPath: Config_Path
 -- ): Runtime
-function Runtime.new(
-	config: Config_ProjectConfig,
-	loadedModuleFns: { [ModuleScript]: { any } }?,
-	factoryPlans: moduleLoader.Plans?
-): Runtime
+function Runtime.new(config: Config_ProjectConfig, loadedModuleFns: { [ModuleScript]: { any } }?): Runtime
 	-- ROBLOX deviation START: cast to private type to access methods properly
 	-- local self = setmetatable({}, Runtime)
 	local self = (setmetatable({}, Runtime) :: any) :: Runtime_private
@@ -591,7 +587,6 @@ function Runtime.new(
 	self._mockRegistry = Map.new()
 	-- ROBLOX deviation START: add cache of loaded module functions to a test runner
 	self._loadedModuleFns = loadedModuleFns
-	self._factoryPlans = factoryPlans
 	-- ROBLOX deviation END
 	-- ROBLOX deviation START: skipped
 	-- self._moduleMockRegistry = Map.new()
@@ -1888,7 +1883,7 @@ function Runtime_private:_execModule(
 	local cache = self._loadedModuleFns
 	local prepared = if cache then cache[modulePath] else nil
 	if not prepared then
-		local execute, defaults, cleanup = moduleLoader.prepare(modulePath, self._factoryPlans)
+		local execute, defaults, cleanup = moduleLoader.prepare(modulePath)
 		prepared = { execute, defaults, cleanup }
 		if cache then
 			cache[modulePath] = prepared
@@ -1901,8 +1896,6 @@ function Runtime_private:_execModule(
 
 	-- Data model references inside of sandbox
 	local dmGame = defaultEnvironment.game
-	local dmWorkspace = defaultEnvironment.workspace
-	local dmPlugin = defaultEnvironment.plugin
 	if self._config.mockDataModel then
 		local dmMocker = self._moduleMocker.dataModelMocker
 		local gameProxy = dmMocker:mockInstance(defaultEnvironment.game)
@@ -1914,84 +1907,24 @@ function Runtime_private:_execModule(
 		self._nativeRequire = nativeRequire
 	end
 
-	-- This is the 'least mocked' environment that scripts will be able to see.
-	-- The final function environment inherits from this sandbox.
-	-- This is separate so that, in the future, `globalEnv` could expose these
-	-- 'unmocked' functions instead of the ones in the global environment.
-	local sandboxEnvironment = setmetatable({
-		--[[
-			ROBLOX NOTE:
-			Adding `script` directly into a table so that it is accessible to the debugger
-			It seems to be a similar issue to code inside of __index function not being debuggable
-		]]
-		script = modulePath,
-		game = dmGame,
-		workspace = dmWorkspace,
-		plugin = dmPlugin,
-
-		-- legacy aliases for data model
-		Game = dmGame,
-		Workspace = dmWorkspace,
-
-		require = function(scriptInstance: ModuleScript | string)
-			if typeof(scriptInstance) == "string" then
-				local resolved = resolveInstancePath(modulePath, scriptInstance)
-				if resolved == nil then
-					return nativeRequire(scriptInstance)
-				end
-				scriptInstance = resolved
+	local import = function(scriptInstance: ModuleScript | string)
+		if typeof(scriptInstance) == "string" then
+			local resolved = resolveInstancePath(modulePath, scriptInstance)
+			if resolved == nil then
+				return nativeRequire(scriptInstance)
 			end
-			if isInternal then
-				return self:requireInternalModule(scriptInstance)
-			end
-			return self:requireModuleOrMock(scriptInstance)
-		end,
-	}, {
-		__index = defaultEnvironment,
-	})
-	if not isInternal then
-		Object.assign(sandboxEnvironment, {
-			delay = self._fakeTimersImplementation.delayOverride,
-			tick = self._fakeTimersImplementation.tickOverride,
-			time = self._fakeTimersImplementation.timeOverride,
-			DateTime = self._fakeTimersImplementation.dateTimeOverride,
-			os = self._fakeTimersImplementation.osOverride,
-			task = self._fakeTimersImplementation.taskOverride,
-		})
-	end
-
-	-- This is the environment actually passed to scripts, including all global
-	-- mocks and other customisations the user might choose to apply.
-	local mockedSandboxEnvironment = setmetatable({}, {
-		__index = sandboxEnvironment,
-	})
-	local function setupAutomocks(automocks: Object, sourceEnv: any, saveInto: any)
-		for name, automock in automocks do
-			if automock._isGlobalAutomockFn then
-				-- Disguise the mock callable table as a function on the
-				-- outside, so it retains the same behaviour when observed in
-				-- various ways by almost all code (except debug library stuff)
-				saveInto[name] = function(...)
-					if automock._maybeMock == nil then
-						error(Error.new("Code should not be running when globalEnv is uninitialised"))
-					end
-					return automock._maybeMock(...)
-				end
-			else
-				local subSourceEnv = sourceEnv[name]
-				local subSaveInto = setmetatable({}, {
-					__index = subSourceEnv,
-				})
-				saveInto[name] = subSaveInto
-				setupAutomocks(automock, subSourceEnv, subSaveInto)
-			end
+			scriptInstance = resolved
 		end
+		if isInternal then
+			return self:requireInternalModule(scriptInstance)
+		end
+		return self:requireModuleOrMock(scriptInstance)
 	end
-	setupAutomocks(self._globalMocker.automocks, sandboxEnvironment, mockedSandboxEnvironment)
+	local timers = if isInternal then nil else self._fakeTimersImplementation
+	local count, result =
+		moduleResult(execute(self._cleanupFns, import, modulePath, dmGame, timers, self._globalMocker.automocks))
 
-	local moduleResult = table.pack(execute(mockedSandboxEnvironment, self._cleanupFns))
-
-	if moduleResult.n ~= 1 and noModuleReturnRequired ~= true then
+	if count ~= 1 and noModuleReturnRequired ~= true then
 		error(
 			string.format(
 				"[Module Error]: %s did not return a valid result\n" .. "\tModuleScripts must return exactly one value",
@@ -1999,7 +1932,7 @@ function Runtime_private:_execModule(
 			)
 		)
 	end
-	localModule.exports = moduleResult[1]
+	localModule.exports = result
 	-- ROBLOX deviation END
 end
 -- function Runtime_private:transformFile(filename: string, options: InternalModuleOptions?): string

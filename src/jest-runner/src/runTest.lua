@@ -109,7 +109,7 @@ local function runTestInternal(
 
 		setGlobal((environment.global :: unknown) :: typeof(_G), "console", testConsole)
 
-		local runtime = Runtime.new(projectConfig, loadedModuleFns, context.factoryPlans)
+		local runtime = Runtime.new(projectConfig, loadedModuleFns)
 
 		local start = DateTime.now().UnixTimestampMillis
 

@@ -4,9 +4,7 @@ local moduleSources = require(script.Parent.moduleSources)
 local prepareModule = require(script.Parent.prepareModule)
 local wrapModule = require(script.Parent.wrapModule)
 
-export type Plans = wrapModule.Plans
-
-local function prepare(moduleScript: ModuleScript, plans: Plans?)
+local function prepare(moduleScript: ModuleScript, plans: wrapModule.Plans?)
 	local unregister: (() -> ())? = nil
 	local function onLoad(chunk: (...any) -> ...any)
 		if not unregister then

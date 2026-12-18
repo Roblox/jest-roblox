@@ -62,22 +62,6 @@ it("should not override module function environment for another runtime", functi
 	end
 end)
 
-it("passes the runner's plans to the shared module cache", function()
-	local target = script.Parent["returnRequire.roblox"]
-	local hash = "3dddde8df63c404543f156b364d44655f6d2f693da1a590bf7563bce1d87e8ad"
-	local plan = { globals = {}, positions = { (assert(target.Source:find("\n", 1, true))) } }
-	local cache = {}
-	local runtime = Runtime.new(JestConfig.projectDefaults, cache, { [hash] = plan })
-	local read = runtime:requireModule(target)
-	local prepared = cache[target]
-	local cleanups = {}
-	local readAgain = prepared[1](prepared[2], cleanups)
-	expect(#cleanups).toBe(0)
-	expect(readAgain()).never.toBe(read())
-	runtime:teardown()
-	prepared[3]()
-end)
-
 it("preserves script, varargs and private globals across isolation and reset", function()
 	local target = script.Parent.isolatedGlobals
 	local first = require(target)

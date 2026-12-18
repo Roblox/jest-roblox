@@ -19,7 +19,7 @@ local bindings = {
 	"warn",
 }
 local bind = ", __jestBind = function(" .. table.concat(bindings, ",") .. ") "
-local run = "return { __jestRun = function(...) "
+local run = "local __jestRun = function(...) "
 local prefix = bind .. run
 local factoryPrefix = bind .. "local __jestEvaluation = table.create(0) " .. run
 -- Capturing a fresh token prevents Luau from sharing pure closures between evaluations.
@@ -49,14 +49,50 @@ end
 
 export type Plans = { [string]: { globals: { string }, positions: { number } } }
 
-local function transform(source: string, start: number, plans: Plans): (string?, string?)
-	local digest = game:GetService("EncodingService"):ComputeStringHash(source, Enum.HashAlgorithm.Sha256)
-	if #digest == 32 then
-		digest = digest:gsub(".", function(byte)
-			return string.format("%02x", string.byte(byte))
-		end)
+-- A host may mount the index as JSON alongside the loader. Cache it only for
+-- this version of the ModuleScript. The digest must match the live Source.
+local index = if script and script.Parent then script.Parent:FindFirstChild("FactoryIndex") else nil
+-- Each value stays under Studio's 200,000 byte property limit. Decode
+-- only the buckets containing modules actually reached by this runner.
+local generated: { [string]: Plans } = {}
+local function bucket(key: string): Plans
+	local prefix = key:sub(1, 2)
+	if not generated[prefix] then
+		local value = index and index:FindFirstChild(prefix)
+		local plans = {}
+		if value and value:IsA("StringValue") then
+			local ok, result = pcall(function()
+				return game:GetService("HttpService"):JSONDecode(value.Value)
+			end)
+			if ok and type(result) == "table" then
+				plans = result
+			end
+		end
+		generated[prefix] = plans
 	end
-	local plan = plans[string.lower(digest)]
+	return generated[prefix]
+end
+local hex = {}
+for value = 0, 255 do
+	hex[string.char(value)] = string.format("%02x", value)
+end
+
+local function transform(source: string, start: number, plans: Plans?): (string?, string?)
+	local digest = game:GetService("EncodingService"):ComputeStringHash(source, Enum.HashAlgorithm.Sha256)
+	local key = if #digest == 32 then digest:gsub(".", hex) else string.lower(digest)
+	local plan = (plans or bucket(key))[key]
+	if
+		plan
+		and (
+			source:find("__jestEvaluation", 1, true)
+			or source:find("getfenv", 1, true)
+			or source:find("setfenv", 1, true)
+			or source:find("loadstring", 1, true)
+			or source:find("loadmodule", 1, true)
+		)
+	then
+		return nil, nil
+	end
 	if type(plan) ~= "table" or type(plan.globals) ~= "table" or type(plan.positions) ~= "table" then
 		return nil, nil
 	end
@@ -92,17 +128,23 @@ end
 
 -- Studio shares code for identical chunks. A unique constant keeps the
 -- source and counters distinct.
-local function wrap(source: string, plans: Plans?): (string, number, number, boolean)
+local function wrap(source: string, plans: Plans?, fresh: boolean?): (string, number, number, boolean)
 	serial += 1
 	local start = bodyStart(source)
 	local leading = source:sub(1, start - 1)
 	local _, lines = leading:gsub("\n", "")
 	local body, checks
-	if plans then
+	if not fresh and (plans or index) then
 		body, checks = transform(source, start, plans)
 	end
 	local binder = if body then factoryPrefix else prefix
-	return leading .. (checks or "") .. "return {" .. serial .. binder .. (body or source:sub(start)) .. "\nend} end}",
+	return leading
+		.. (checks or "")
+		.. "return {"
+		.. serial
+		.. binder
+		.. (body or source:sub(start))
+		.. "\nend return __jestRun end}",
 		lines + 1,
 		serial,
 		body ~= nil

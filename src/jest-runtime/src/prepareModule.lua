@@ -4,12 +4,22 @@
 
 type Environment = { [string]: any }
 type Chunk = (...any) -> ...any
-type Execute = (Environment, { () -> () }?) -> ...any
+type Execute = ({ () -> () }?, any, ModuleScript, any, any?, any?) -> ...any
 type OnLoad = (Chunk) -> ()
 
 local moduleSources = require(script.Parent.moduleSources)
 local wrapModule = require(script.Parent.wrapModule)
-local bindings = wrapModule.bindings
+-- Look up the current implementation at call time so an existing import
+-- observes both a later spy and its reset.
+local function mockFunction(mock: any)
+	return function(...)
+		local implementation = mock._maybeMock
+		if implementation == nil then
+			error("Code should not be running when globalEnv is uninitialised")
+		end
+		return implementation(...)
+	end
+end
 
 -- Retain the original hierarchy in stack traces without inserting scripts into the game.
 local function mirror(parent: Instance?): (Folder?, Folder?)
@@ -28,7 +38,13 @@ local function prepareModule(
 	onLoad: OnLoad,
 	plans: wrapModule.Plans?
 ): (Execute, Environment, () -> ())
-	local source, _, serial, reusable = wrapModule.wrap(moduleScript.Source, plans)
+	local original = moduleScript.Source
+	local source, _, serial, reusable = wrapModule.wrap(original, plans)
+	-- A substring false positive costs one allocation. A negative rules out
+	-- any lexical access to that global, including in a nested function.
+	local usesMath = original:find("math", 1, true) ~= nil
+	local usesPrint = original:find("print", 1, true) ~= nil
+	local usesWarn = original:find("warn", 1, true) ~= nil
 	local cached = nil
 	local closed = false
 	local parent, root = mirror(moduleScript.Parent)
@@ -53,7 +69,7 @@ local function prepareModule(
 			return cached
 		end
 		if retry then
-			source = wrapModule.wrap(moduleScript.Source, nil)
+			source = wrapModule.wrap(original, nil, true)
 			reusable = false
 			retry = false
 		end
@@ -93,13 +109,37 @@ local function prepareModule(
 		return descriptor
 	end
 
-	local function execute(environment: Environment, cleanups: { () -> () }?)
-		local descriptor = loadWrapper(cleanups)
-		local args = table.create(#bindings)
-		for i, key in bindings do
-			args[i] = environment[key]
+	local function execute(
+		cleanups: { () -> () }?,
+		import: any,
+		owner: ModuleScript,
+		dataModel: any,
+		timers: any?,
+		mocks: any?
+	)
+		local descriptor = cached or loadWrapper(cleanups)
+		local mathLibrary: any = math
+		if usesMath and mocks then
+			mathLibrary = setmetatable({ random = mockFunction(mocks.math.random) }, { __index = math })
 		end
-		local chunk: Chunk = descriptor.__jestBind(table.unpack(args, 1, #bindings)).__jestRun
+		local chunk: Chunk = descriptor.__jestBind(
+			import,
+			owner,
+			dataModel,
+			workspace,
+			plugin,
+			dataModel,
+			workspace,
+			if timers then timers.delayOverride else delay,
+			if timers then timers.tickOverride else tick,
+			if timers then timers.timeOverride else time,
+			if timers then timers.dateTimeOverride else DateTime,
+			if timers then timers.osOverride else os,
+			if timers then timers.taskOverride else task,
+			mathLibrary,
+			if usesPrint and mocks then mockFunction(mocks.print) else print,
+			if usesWarn and mocks then mockFunction(mocks.warn) else warn
+		)
 		onLoad(chunk)
 		return chunk()
 	end
@@ -115,21 +155,7 @@ local function prepareModule(
 		end
 	end
 
-	local defaults = {
-		game = game,
-		workspace = workspace,
-		plugin = plugin,
-		require = require,
-		math = math,
-		print = print,
-		warn = warn,
-		delay = delay,
-		tick = tick,
-		time = time,
-		DateTime = DateTime,
-		os = os,
-		task = task,
-	}
+	local defaults = { game = game, require = require }
 	return execute, defaults, cleanup
 end
 

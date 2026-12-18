@@ -37,7 +37,6 @@ export type TestRunnerOptions = { serial: boolean }
 
 -- make sure all props here are present in the type below it as well
 export type TestRunnerContext = {
-	factoryPlans: { [string]: { globals: { string }, positions: { number } } }?,
 	changedFiles: any?,
 	sourcesRelatedToTestsInChangedFiles: any?,
 }
