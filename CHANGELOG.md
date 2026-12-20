@@ -1,6 +1,8 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :sparkles: Add `mockResolvedValue`, `mockResolvedValueOnce`, `mockRejectedValue` and `mockRejectedValueOnce` to mock functions
+* :hammer_and_wrench: `jest.fn()` and `jest.spyOn()` return a typed `MockFn` instead of `any`. This types the mock method surface only; the call itself stays `(...any) -> ...any`, so arguments and return values are still unchecked.
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.
@@ -9,7 +11,6 @@
 
 ## 3.20.1 (2026-08-30)
 * :broom: Bumps the version of luau-regexp used by Jest from 0.2.2 -> 0.3.0
-
 
 ## 3.20.0 (2026-07-30)
 
