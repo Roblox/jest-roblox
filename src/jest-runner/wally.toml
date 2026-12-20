@@ -26,7 +26,6 @@ JestEnvironment = "roblox/jest-environment@^3.21.0"
 JestMessageUtil = "roblox/jest-message-util@^3.21.0"
 JestRuntime = "roblox/jest-runtime@^3.21.0"
 JestCircus = "roblox/jest-circus@^3.21.0"
-Throat = "roblox/throat@^3.21.0"
 RobloxShared = "roblox/roblox-shared@^3.21.0"
 
 [dev-dependencies]

@@ -11,8 +11,6 @@ local Packages = script.Parent
 
 local Promise = require(Packages.Promise)
 
-local throat = require(Packages.Throat)
-type ThroatLateBound<TResult, TArgs> = throat.ThroatLateBound<TResult, TArgs>
 local test_resultModule = require(Packages.JestTestResult)
 export type Test = test_resultModule.Test
 export type TestEvents = test_resultModule.TestEvents
@@ -105,45 +103,44 @@ function TestRunner:_createInBandTestRun(
 	onFailure: OnTestFailure?
 )
 	return Promise.resolve():andThen(function()
-		local mutex = throat(1) :: ThroatLateBound<nil, nil>
+		-- ROBLOX deviation START: await each link in a flat loop so synchronously settled links do not nest on the C stack
 		local promise = Promise.resolve()
 		for _, test in tests do
-			local currentPromise = promise
-			promise = mutex(function()
-				return (currentPromise :: any)
-					:andThen(function()
-						return Promise.resolve():andThen(function()
-							if watcher:isInterrupted() then
-								error(CancelRun.new())
-							end
+			promise = promise
+				:andThen(function()
+					return Promise.resolve():andThen(function()
+						if watcher:isInterrupted() then
+							error(CancelRun.new())
+						end
 
-							if onStart ~= nil then
-								onStart(test):expect()
-							end
-							return runTest(
-								test.script,
-								self._globalConfig,
-								test.context.config,
-								nil,
-								self._context,
-								self._loadedModuleFns
-							)
-						end)
-					end)
-					:andThen(function(result: TestResult)
-						if onResult ~= nil then
-							return onResult(test, result)
+						if onStart ~= nil then
+							onStart(test):expect()
 						end
-						return Promise.resolve()
+						return runTest(
+							test.script,
+							self._globalConfig,
+							test.context.config,
+							nil,
+							self._context,
+							self._loadedModuleFns
+						)
 					end)
-					:catch(function(err)
-						if onFailure ~= nil then
-							return onFailure(test, err)
-						end
-						return Promise.resolve()
-					end)
-			end)
+				end)
+				:andThen(function(result: TestResult)
+					if onResult ~= nil then
+						return onResult(test, result)
+					end
+					return Promise.resolve()
+				end)
+				:catch(function(err)
+					if onFailure ~= nil then
+						return onFailure(test, err)
+					end
+					return Promise.resolve()
+				end)
+			promise:await()
 		end
+		-- ROBLOX deviation END
 		return promise
 	end)
 end

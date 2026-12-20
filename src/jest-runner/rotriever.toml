@@ -25,7 +25,6 @@ JestEnvironment = { path = "../jest-environment" }
 JestMessageUtil = { path = "../jest-message-util" }
 JestRuntime = { path = "../jest-runtime" }
 JestCircus = { path = "../jest-circus" }
-Throat = { path = "../throat" }
 RobloxShared = { path = "../roblox-shared" }
 
 [dev_dependencies]
