@@ -1,7 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
-* :bug: `each` titles fill `%i`, `%f`, `%o` and `%O` placeholders like Node's `util.format`, instead of leaving them and shifting the value into the next placeholder
+* :bug: `each` titles fill `%i`, `%f`, `%o` and `%O` placeholders like Node's `util.format`, instead of leaving them and shifting the value into the next placeholder ([#39](https://github.com/Roblox/jest-roblox/pull/39))
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.
