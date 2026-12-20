@@ -51,11 +51,6 @@ return {
 				source = "../roblox-shared",
 				version = "^" .. root.common.version,
 			},
-			Throat = {
-				sourceKind = "path",
-				source = "../throat",
-				version = "^" .. root.common.version,
-			},
 		},
 		metadata = root.common.metadata,
 	},
