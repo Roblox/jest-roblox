@@ -1,7 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
-* :bug: The in-band test runner no longer overflows the C stack when many test files fail before they run, for example when a setup file errors. It now awaits each file before it starts the next.
+* :bug: The in-band test runner no longer overflows the C stack when many test files fail before they run, for example when a setup file errors. It now awaits each file before it starts the next. ([#46](https://github.com/Roblox/jest-roblox/pull/46))
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.
