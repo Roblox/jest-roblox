@@ -25,6 +25,7 @@ return {
 				version = "^" .. root.common.version,
 			},
 			LuauPolyfill = root.common.dependencies.LuauPolyfill,
+			Promise = root.common.dependencies.Promise,
 			Symbol = root.common.dependencies.Symbol,
 		},
 		metadata = root.common.metadata,
