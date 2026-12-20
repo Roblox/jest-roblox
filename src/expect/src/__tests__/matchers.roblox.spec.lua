@@ -322,3 +322,54 @@ describe("Instance matchers", function()
 		end)
 	end)
 end)
+
+describe("toStrictEqual with locked or index-less metatables", function()
+	local Object = LuauPolyfill.Object
+	local Symbol = LuauPolyfill.Symbol
+
+	local function lockedClass(lock)
+		local class = {}
+		class.__index = class
+		class.__metatable = lock
+		function class.new()
+			return setmetatable({ value = 1 }, class)
+		end
+		return class
+	end
+
+	it("accepts equal strings", function()
+		jestExpect("hello").toStrictEqual("hello")
+		jestExpect({ value = "hello" }).toStrictEqual({ value = "hello" })
+		jestExpect({ { name = "a" }, { name = "b" } }).toStrictEqual({ { name = "a" }, { name = "b" } })
+	end)
+
+	it("accepts equal Roblox datatypes", function()
+		jestExpect(Vector3.new(1, 2, 3)).toStrictEqual(Vector3.new(1, 2, 3))
+		jestExpect({ p = Vector3.new(1, 2, 3) }).toStrictEqual({ p = Vector3.new(1, 2, 3) })
+	end)
+
+	it("accepts the same Instance and rejects different Instances", function()
+		local part = Instance.new("Part")
+		jestExpect(part).toStrictEqual(part)
+		jestExpect(part).never.toStrictEqual(Instance.new("Part"))
+	end)
+
+	it("accepts the same Symbol and Object.None", function()
+		local symbol = Symbol("strict")
+		jestExpect(symbol).toStrictEqual(symbol)
+		jestExpect({ a = Object.None }).toStrictEqual({ a = Object.None })
+	end)
+
+	it("compares classes with a locked metatable", function()
+		local Locked = lockedClass("locked")
+		jestExpect(Locked.new()).toStrictEqual(Locked.new())
+		jestExpect(Locked.new()).never.toStrictEqual({ value = 1 })
+		jestExpect(Locked.new()).never.toStrictEqual(lockedClass("other").new())
+	end)
+
+	it("compares tables whose metatables have no __index", function()
+		local meta = {}
+		jestExpect(setmetatable({ value = 1 }, meta)).toStrictEqual(setmetatable({ value = 1 }, meta))
+		jestExpect(setmetatable({ value = 1 }, {})).never.toStrictEqual(setmetatable({ value = 1 }, {}))
+	end)
+end)

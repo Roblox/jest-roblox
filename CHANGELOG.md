@@ -1,6 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :bug: `toStrictEqual` accepts equal strings, Roblox datatypes, Instances, symbols and tables whose metatable is locked or has no `__index` ([#42](https://github.com/Roblox/jest-roblox/pull/42))
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.
