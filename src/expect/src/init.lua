@@ -153,17 +153,45 @@ local function expect_(_self, actual: any, ...)
 
 	local err = JestAssertionError.new()
 
-	for name, matcher in pairs(allMatchers) do
-		local ref = getPromiseMatcher(name, matcher)
-		local promiseMatcher = Boolean.toJSBoolean(ref) and ref or matcher
-		expectation[name] = makeThrowingMatcher(matcher, false, "", actual)
-		expectation.never[name] = makeThrowingMatcher(matcher, true, "", actual)
-
-		expectation.resolves[name] = makeResolveMatcher(name, promiseMatcher, false, actual, err)
-		expectation.resolves.never[name] = makeResolveMatcher(name, promiseMatcher, true, actual, err)
-		expectation.rejects[name] = makeRejectMatcher(name, promiseMatcher, false, actual, err)
-		expectation.rejects.never[name] = makeRejectMatcher(name, promiseMatcher, true, actual, err)
+	-- ROBLOX deviation START: build each matcher on first access, not all of them on every expect() call
+	local function buildOnAccess(namespace: { [string]: any }, build: (name: string, matcher: RawMatcherFn) -> any)
+		setmetatable(namespace, {
+			__index = function(self, name)
+				local matcher = allMatchers[name]
+				if matcher == nil then
+					return nil
+				end
+				local built = build(name, matcher)
+				rawset(self, name, built)
+				return built
+			end,
+		})
 	end
+
+	local function promiseMatcherFor(name: string, matcher: RawMatcherFn): RawMatcherFn
+		local ref = getPromiseMatcher(name, matcher)
+		return Boolean.toJSBoolean(ref) and ref or matcher
+	end
+
+	buildOnAccess(expectation, function(_name, matcher)
+		return makeThrowingMatcher(matcher, false, "", actual)
+	end)
+	buildOnAccess(expectation.never, function(_name, matcher)
+		return makeThrowingMatcher(matcher, true, "", actual)
+	end)
+	buildOnAccess(expectation.resolves, function(name, matcher)
+		return makeResolveMatcher(name, promiseMatcherFor(name, matcher), false, actual, err)
+	end)
+	buildOnAccess(expectation.resolves.never, function(name, matcher)
+		return makeResolveMatcher(name, promiseMatcherFor(name, matcher), true, actual, err)
+	end)
+	buildOnAccess(expectation.rejects, function(name, matcher)
+		return makeRejectMatcher(name, promiseMatcherFor(name, matcher), false, actual, err)
+	end)
+	buildOnAccess(expectation.rejects.never, function(name, matcher)
+		return makeRejectMatcher(name, promiseMatcherFor(name, matcher), true, actual, err)
+	end)
+	-- ROBLOX deviation END
 
 	return expectation
 end

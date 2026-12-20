@@ -1,6 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
+* :sparkles: `expect()` builds each matcher on first access instead of building every matcher for all six namespaces on each call, so `expect(value).toBe(value)` runs about 9x faster and allocates far less memory. A matcher added with `expect.extend` after `expect()` is called, but before it is accessed, is now available on that expectation. ([#44](https://github.com/Roblox/jest-roblox/pull/44))
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.
