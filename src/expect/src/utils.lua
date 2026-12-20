@@ -124,18 +124,22 @@ local function typeEquality(a: any, b: any): boolean | nil
 		return false
 	end
 
-	if not getmetatable(a) and not getmetatable(b) then
+	-- ROBLOX deviation: Luau has no constructor, and getmetatable returns a lock string for Roblox primitives and datatypes
+	if typeof(a) ~= "table" then
 		return nil
 	end
 
-	if
-		getmetatable(a)
-		and getmetatable(b)
-		and getmetatable(a).__index
-		and getmetatable(b).__index
-		and getmetatable(a).__index == getmetatable(b).__index
-	then
+	local metaA = getmetatable(a)
+	local metaB = getmetatable(b)
+	if rawequal(metaA, metaB) then
 		return nil
+	end
+
+	if typeof(metaA) == "table" and typeof(metaB) == "table" then
+		local indexA = rawget(metaA, "__index")
+		if indexA ~= nil and rawequal(indexA, rawget(metaB, "__index")) then
+			return nil
+		end
 	end
 
 	return false
