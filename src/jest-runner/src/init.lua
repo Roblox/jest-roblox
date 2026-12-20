@@ -103,7 +103,6 @@ function TestRunner:_createInBandTestRun(
 	onFailure: OnTestFailure?
 )
 	return Promise.resolve():andThen(function()
-		-- ROBLOX deviation START: await each link in a flat loop so synchronously settled links do not nest on the C stack
 		local promise = Promise.resolve()
 		for _, test in tests do
 			promise = promise
@@ -140,7 +139,6 @@ function TestRunner:_createInBandTestRun(
 				end)
 			promise:await()
 		end
-		-- ROBLOX deviation END
 		return promise
 	end)
 end
