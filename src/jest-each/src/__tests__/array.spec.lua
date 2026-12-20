@@ -278,6 +278,35 @@ describe("jest-each", function()
 				)
 			end)
 
+			-- ROBLOX deviation START: upstream has no test for %i, %f, %o and %O
+			it("calls global with title containing param values when using %i, %f, %o and %O", function()
+				local globalTestMocks = getGlobalTestMocks()
+				local eachObject = each.withGlobal(globalTestMocks)({
+					{ -1.5 :: any, "42px", "1.5e1px", { foo = "bar" }, { a = { b = { c = { d = 1 } } } }, "hello" },
+					{ "0x1A" :: any, "abc", "-.5e-1", {}, {}, "world" },
+				})
+				-- ROBLOX deviation START: couldn't infer type automatically
+				local testFunction = (get(eachObject, keyPath) :: any) :: Function
+				-- ROBLOX deviation END
+				testFunction("expected string: %i %i %f %o %O %s", noop)
+
+				-- ROBLOX deviation START: couldn't infer type automatically
+				local globalMock = (get(globalTestMocks, keyPath) :: any) :: typeof(jest.fn())
+				-- ROBLOX deviation END
+				expect(globalMock).toHaveBeenCalledTimes(2)
+				expect(globalMock).toHaveBeenCalledWith(
+					'expected string: -1 42 15 { foo: "bar" } { a: { b: { c: [Object] } } } hello',
+					expectFunction,
+					nil
+				)
+				expect(globalMock).toHaveBeenCalledWith(
+					"expected string: 26 nan -0.05 [] [] world",
+					expectFunction,
+					nil
+				)
+			end)
+			-- ROBLOX deviation END
+
 			it("does not call global test with title containing more param values than sprintf placeholders", function()
 				local globalTestMocks = getGlobalTestMocks()
 				local eachObject = each.withGlobal(globalTestMocks)({
