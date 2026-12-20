@@ -48,6 +48,12 @@ describe("CustomConsole", function()
 			_console:log("Hello world!")
 			expect(_stdout).toBe("Hello world!\n")
 		end)
+
+		-- ROBLOX deviation: test not included in upstream
+		it("should format placeholders like util.format", function()
+			_console:log("%i", 5)
+			expect(_stdout).toBe("5\n")
+		end)
 	end)
 	describe("error", function()
 		it("should print to stderr", function()
