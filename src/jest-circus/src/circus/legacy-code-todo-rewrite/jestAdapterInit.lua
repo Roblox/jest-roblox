@@ -66,6 +66,8 @@ local getTestID = require(script.Parent.Parent.utils).getTestID
 local jestExpectModule = require(script.Parent.jestExpect)
 local createExpect = jestExpectModule.default
 type Expect = jestExpectModule.Expect
+-- ROBLOX deviation: yield to the engine during long synchronous test files
+local createYieldToEngineIfNeeded = require(script.Parent.yieldToEngineIfNeeded).createYieldToEngineIfNeeded
 
 type JestGlobals = Global_TestFrameworkGlobals & { expect: Expect, expectExtended: any }
 
@@ -162,6 +164,8 @@ local function initialize(
 		end)(globalsObject.test)
 
 		addEventHandler(eventHandler)
+		-- ROBLOX deviation: yield between tests so a long file does not hit the script timeout
+		addEventHandler(createYieldToEngineIfNeeded())
 
 		if environment.handleTestEvent ~= nil then
 			local handleTestEvent = environment.handleTestEvent
