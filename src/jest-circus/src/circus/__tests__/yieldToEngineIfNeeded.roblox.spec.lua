@@ -23,83 +23,124 @@ local expect = JestGlobals.expect
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local beforeEach = JestGlobals.beforeEach
+local afterAll = JestGlobals.afterAll
 local jest = JestGlobals.jest
 
-local createYieldToEngineIfNeeded =
-	require(SrcModule["legacy-code-todo-rewrite"].yieldToEngineIfNeeded).createYieldToEngineIfNeeded
+local yieldToEngineIfNeeded = require(SrcModule["legacy-code-todo-rewrite"].yieldToEngineIfNeeded)
 
 describe("yieldToEngineIfNeeded", function()
 	local now: number
-	local wait
+	local delay: any
 	local handler
 
-	local function dispatch(name: string)
-		handler(nil, { name = name } :: any, {} :: any)
+	local function createHandler()
+		return yieldToEngineIfNeeded({
+			clock = function()
+				return now
+			end,
+			delay = delay,
+		})
+	end
+
+	local function dispatch(event: { [string]: any }, eventHandler: any?)
+		local result = (eventHandler or handler)(nil, event :: any, {} :: any)
+		if result ~= nil then
+			result:expect()
+		end
+		return result
 	end
 
 	beforeEach(function()
 		now = 100
-		wait = jest.fn()
-		handler = createYieldToEngineIfNeeded({
-			clock = function()
-				return now
-			end,
-			wait = wait,
-		})
+		delay = jest.fn(function(_seconds, callback)
+			callback()
+		end)
+		handler = createHandler()
 	end)
 
 	it("does not yield before a second of work", function()
 		now = 100.999
-		dispatch("test_done")
-		dispatch("test_done")
-		expect(wait).never.toHaveBeenCalled()
+		expect(dispatch({ name = "test_done" })).toBeNil()
+		expect(delay).never.toHaveBeenCalled()
 	end)
 
-	it.each({ "test_done", "test_skip", "test_todo", "hook_success", "hook_failure" })(
-		"yields on %s after a second of work",
-		function(name)
-			now = 101
-			dispatch(name)
-			expect(wait).toHaveBeenCalledTimes(1)
-		end
-	)
+	it.each({ "test_done", "test_skip", "test_todo" })("yields on %s after a second of work", function(name)
+		now = 101
+		expect(dispatch({ name = name })).never.toBeNil()
+		expect(delay).toHaveBeenCalledTimes(1)
+		expect(delay).toHaveBeenCalledWith(0, expect.any("function"))
+	end)
 
-	it.each({ "test_start", "test_fn_start", "hook_start", "run_start" })("does not yield on %s", function(name)
+	it.each({ "beforeAll", "afterAll" })("yields after a %s hook", function(hookType)
+		for _, name in { "hook_success", "hook_failure" } do
+			now += 1
+			dispatch({ name = name, hook = { type = hookType } })
+		end
+		expect(delay).toHaveBeenCalledTimes(2)
+	end)
+
+	it.each({ "beforeEach", "afterEach" })("does not yield after a %s hook", function(hookType)
 		now = 200
-		dispatch(name)
-		expect(wait).never.toHaveBeenCalled()
+		dispatch({ name = "hook_success", hook = { type = hookType } })
+		dispatch({ name = "hook_failure", hook = { type = hookType } })
+		expect(delay).never.toHaveBeenCalled()
+	end)
+
+	it.each({
+		"add_test",
+		"start_describe_definition",
+		"run_start",
+		"test_start",
+		"hook_start",
+		"test_fn_start",
+		"test_fn_success",
+		"test_fn_failure",
+		"test_retry",
+		"run_describe_finish",
+		"run_finish",
+		"teardown",
+	})("does not yield on %s", function(name)
+		now = 200
+		dispatch({ name = name })
+		expect(delay).never.toHaveBeenCalled()
 	end)
 
 	it("counts the next second from the end of the yield", function()
 		now = 101
-		wait.mockImplementation(function()
+		delay.mockImplementation(function(_seconds, callback)
 			now = 105
+			callback()
 		end)
-		dispatch("test_done")
+		dispatch({ name = "test_done" })
 		now = 105.5
-		dispatch("test_done")
-		expect(wait).toHaveBeenCalledTimes(1)
+		dispatch({ name = "test_done" })
+		expect(delay).toHaveBeenCalledTimes(1)
 		now = 106
-		dispatch("test_done")
-		expect(wait).toHaveBeenCalledTimes(2)
+		dispatch({ name = "test_done" })
+		expect(delay).toHaveBeenCalledTimes(2)
 	end)
 
 	it("keeps a separate clock for each handler", function()
+		now = 100.5
+		local other = createHandler()
 		now = 101
-		dispatch("test_done")
-		local otherWait = jest.fn()
-		createYieldToEngineIfNeeded({
-			clock = function()
-				return now
-			end,
-			wait = otherWait,
-		})(nil, { name = "test_done" } :: any, {} :: any)
-		expect(otherWait).never.toHaveBeenCalled()
+		dispatch({ name = "test_done" })
+		expect(delay).toHaveBeenCalledTimes(1)
+		now = 101.2
+		dispatch({ name = "test_done" }, other)
+		expect(delay).toHaveBeenCalledTimes(1)
+		now = 101.5
+		dispatch({ name = "test_done" }, other)
+		expect(delay).toHaveBeenCalledTimes(2)
 	end)
 end)
 
 describe("yieldToEngineIfNeeded in a test file", function()
 	local deferredThreadRan = false
+
+	afterAll(function()
+		expect(deferredThreadRan).toBe(true)
+	end)
 
 	it("runs a second of synchronous work", function()
 		task.defer(function()
@@ -111,9 +152,5 @@ describe("yieldToEngineIfNeeded in a test file", function()
 			iterations += 1
 		end
 		expect(iterations).toBeGreaterThan(0)
-	end)
-
-	it("lets the engine resume other threads before the next test", function()
-		expect(deferredThreadRan).toBe(true)
 	end)
 end)
