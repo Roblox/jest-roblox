@@ -66,6 +66,7 @@ local getTestID = require(script.Parent.Parent.utils).getTestID
 local jestExpectModule = require(script.Parent.jestExpect)
 local createExpect = jestExpectModule.default
 type Expect = jestExpectModule.Expect
+local yieldToEngineIfNeeded = require(script.Parent.yieldToEngineIfNeeded)
 
 type JestGlobals = Global_TestFrameworkGlobals & { expect: Expect, expectExtended: any }
 
@@ -227,6 +228,8 @@ local function initialize(
 		setState({ snapshotState = snapshotState, testPath = testPath })
 
 		addEventHandler(handleSnapshotStateAfterRetry(snapshotState))
+		-- ROBLOX deviation: yield between tests so a long file does not hit the script timeout
+		addEventHandler(yieldToEngineIfNeeded())
 
 		-- Return it back to the outer scope (test runner outside the VM).
 		return { globals = globalsObject, snapshotState = snapshotState }
