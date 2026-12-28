@@ -1,7 +1,7 @@
 # Jest Roblox Changelog
 
 ## Unreleased
-* :bug: Each test file now has its own `expect` state and custom matchers, so assertions and `expect.extend` calls in one file no longer affect the next
+* :bug: Each test file now has its own `expect` state and custom matchers, so assertions and `expect.extend` calls in one file no longer affect the next ([#52](https://github.com/Roblox/jest-roblox/pull/52))
 
 ## 3.21.0 (2026-11-09)
 * :package: Jest Roblox is now published to the Luau Package Manager (LPM) as 34 packages. Five generic members get a `jest-` prefix: `jest-expect`, `jest-path`, `jest-throat`, `jest-roblox-shared` and `jest-test-utils`.
