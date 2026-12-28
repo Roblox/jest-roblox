@@ -1141,7 +1141,10 @@ function Runtime_private:requireModule<T>(
 	-- local moduleRegistry
 	local moduleRegistry: ModuleRegistry
 	-- ROBLOX deviation END
-	if isInternal then
+	-- ROBLOX deviation START: all copies of expect in a test file share one matchers object
+	-- if isInternal then
+	if isInternal or modulePath.Name == "jestMatchersObject_extracted" then
+		-- ROBLOX deviation END
 		moduleRegistry = self._internalModuleRegistry
 		-- ROBLOX deviation START: simplify
 		-- elseif Boolean.toJSBoolean(self._isolatedModuleRegistry) then

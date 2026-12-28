@@ -9,16 +9,25 @@
 --  */
 
 local CurrentModule = script.Parent
-local Packages = CurrentModule.Parent
-
-local Symbol = require(Packages.Symbol)
 
 local Types = require(CurrentModule.types)
 type MatcherState = Types.MatcherState
 
 -- Global matchers object holds the list of available matchers and
 -- the state, that can hold matcher specific values that change over time.
-local JEST_MATCHERS_OBJECT = Symbol.for_("$$jest-matchers-object")
+-- ROBLOX deviation START: _G is shared by all test files, so the object is local to this
+-- module, which jest-runtime loads once for each test file
+-- local JEST_MATCHERS_OBJECT = Symbol.for_("$$jest-matchers-object")
+local matchersObject: any = {
+	matchers = {},
+	state = {
+		assertionCalls = 0,
+		expectedAssertionsNumber = nil, -- doesn't have significance in Lua but kept for translation
+		isExpectingAssertions = false,
+		suppressedErrors = {},
+	},
+}
+-- ROBLOX deviation END
 
 --[[
 	ROBLOX TODO: add default generic param when possible
@@ -26,10 +35,10 @@ local JEST_MATCHERS_OBJECT = Symbol.for_("$$jest-matchers-object")
 	export const getState = <State extends MatcherState = MatcherState>(): State =>
 ]]
 local function getState<State>(): State
-	return _G[JEST_MATCHERS_OBJECT].state
+	return matchersObject.state
 end
 
 return {
-	JEST_MATCHERS_OBJECT = JEST_MATCHERS_OBJECT,
+	matchersObject = matchersObject,
 	getState = getState,
 }
