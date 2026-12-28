@@ -26,8 +26,8 @@ type MatchersObject = Types.MatchersObject
 local jestMatchersObject_extracted = require(CurrentModule.jestMatchersObject_extracted)
 -- Global matchers object holds the list of available matchers and
 -- the state, that can hold matcher specific values that change over time.
--- ROBLOX deviation: extracted JEST_MATCHERS_OBJECT to jestMatchersObject_extracted to avoid circular dependency
-local JEST_MATCHERS_OBJECT = jestMatchersObject_extracted.JEST_MATCHERS_OBJECT
+-- ROBLOX deviation: extracted matchersObject to jestMatchersObject_extracted to avoid circular dependency
+local matchersObject = jestMatchersObject_extracted.matchersObject
 
 -- Notes a built-in/internal Jest matcher.
 -- Jest may override the stack trace of Errors thrown by internal matchers.
@@ -36,20 +36,6 @@ local INTERNAL_MATCHER_FLAG = Symbol.for_("$$jest-internal-matcher")
 -- ROBLOX deviation START: add type alias to reduce deviations
 local TypeError = Error
 -- ROBLOX deviation END
-
-if not _G[JEST_MATCHERS_OBJECT] then
-	local defaultState = {
-		assertionCalls = 0,
-		expectedAssertionsNumber = nil, -- doesn't have significance in Lua but kept for translation
-		isExpectingAssertions = false,
-		suppressedErrors = {},
-	}
-
-	_G[JEST_MATCHERS_OBJECT] = {
-		matchers = {},
-		state = defaultState,
-	}
-end
 
 -- ROBLOX deviation: extracted getState to jestMatchersObject_extracted to avoid circular dependency
 local getState = jestMatchersObject_extracted.getState
@@ -60,7 +46,7 @@ local getState = jestMatchersObject_extracted.getState
 	export const setState = <State extends MatcherState = MatcherState>(
 ]]
 local function setState<State>(state: Partial<State>): ()
-	Object.assign(_G[JEST_MATCHERS_OBJECT].state, state)
+	Object.assign(matchersObject.state, state)
 end
 
 --[[
@@ -71,7 +57,7 @@ end
 	>(): MatchersObject<State> => (global as any)[JEST_MATCHERS_OBJECT].matchers;
 ]]
 local function getMatchers(): MatchersObject
-	return _G[JEST_MATCHERS_OBJECT].matchers
+	return matchersObject.matchers
 end
 
 -- ROBLOX deviation: matchers does not have MatchersObject type annotation and expect
@@ -150,7 +136,7 @@ local function setMatchers(matchers: MatchersObject, isInternal: boolean, expect
 		end
 	end
 
-	Object.assign(_G[JEST_MATCHERS_OBJECT].matchers, matchers)
+	Object.assign(matchersObject.matchers, matchers)
 end
 
 return {
