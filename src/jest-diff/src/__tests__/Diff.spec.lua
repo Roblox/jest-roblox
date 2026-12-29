@@ -386,6 +386,21 @@ describe("multiline string as value of object property", function()
 	end)
 end)
 
+-- ROBLOX deviation start: additional test, Luau strings can hold bytes that are not valid UTF-8
+it("invalid UTF-8 string as value of object property", function()
+	local a = { name = "\xFF" }
+	local b = { name = "\xFE" }
+	local expected = table.concat({
+		"  Table {",
+		'-   "name": "\xFF",',
+		'+   "name": "\xFE",',
+		"  }",
+	}, "\n")
+
+	expect(diff(a, b, optionsBe)).toBe(expected)
+end)
+-- ROBLOX deviation end
+
 -- ROBLOX deviation: Tables instead of Object and Array
 describe("indentation in JavaScript structures", function()
 	local searching = ""

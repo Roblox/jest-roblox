@@ -11,7 +11,6 @@ local Packages = CurrentModule.Parent
 
 local LuauPolyfill = require(Packages.LuauPolyfill)
 local Object = LuauPolyfill.Object
-local String = LuauPolyfill.String
 local Symbol = require(Packages.Symbol)
 
 type Record<T, V> = { [T]: V }
@@ -220,10 +219,10 @@ function getObjectsDifference(
 		local aDisplay = prettyFormat(a, formatOptions)
 		local bDisplay = prettyFormat(b, formatOptions)
 		return diffLinesUnified2(
-			String.split(aDisplay, "\n"),
-			String.split(bDisplay, "\n"),
-			String.split(aCompare, "\n"),
-			String.split(bCompare, "\n"),
+			string.split(aDisplay, "\n"),
+			string.split(bDisplay, "\n"),
+			string.split(aCompare, "\n"),
+			string.split(bCompare, "\n"),
 			options
 		)
 	end
